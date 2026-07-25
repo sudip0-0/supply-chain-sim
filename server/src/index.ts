@@ -1,0 +1,274 @@
+import { createServer } from 'node:http'
+import { Server } from 'socket.io'
+import type {
+  ClientToServerEvents,
+  ServerToClientEvents,
+} from '../../src/net/protocol.ts'
+import {
+  claimRole,
+  createRoom,
+  findRoomBySocket,
+  forceAdvance,
+  joinRoom,
+  kickPlayer,
+  markDisconnected,
+  npcTakeover,
+  pauseRoom,
+  reassignPlayer,
+  resumeRoom,
+  setRoomTimer,
+  setTimerExpiredHandler,
+  startRoom,
+  submitOrder,
+  toPublicState,
+  updateRoomConfig,
+  type Room,
+} from './rooms.ts'
+
+const PORT = Number(process.env.PORT ?? 3001)
+const ORIGIN = process.env.CORS_ORIGIN ?? 'http://localhost:5173'
+
+const httpServer = createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ok: true }))
+    return
+  }
+  res.writeHead(404)
+  res.end()
+})
+
+const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
+  cors: { origin: ORIGIN },
+})
+
+function broadcastRoomDirect(code: string): void {
+  for (const [, socket] of io.sockets.sockets) {
+    if (!socket.rooms.has(code)) continue
+    const r = findRoomBySocket(socket.id)
+    if (!r) continue
+    socket.emit('room:state', toPublicState(r, socket.id))
+  }
+}
+
+function broadcastAdvance(room: Room): void {
+  for (const [, s] of io.sockets.sockets) {
+    if (!s.rooms.has(room.code)) continue
+    const state = toPublicState(room, s.id)
+    s.emit('week:advanced', state)
+    s.emit('room:state', state)
+  }
+}
+
+function emitTimer(room: Room): void {
+  const deadline = room.timerDeadline
+  const remainingMs = deadline != null ? Math.max(0, deadline - Date.now()) : 0
+  io.to(room.code).emit('room:timer', { deadline, remainingMs })
+}
+
+setTimerExpiredHandler((room) => {
+  broadcastAdvance(room)
+  emitTimer(room)
+})
+
+io.on('connection', (socket) => {
+  socket.on('room:create', ({ name, config, humanRoles }) => {
+    try {
+      const room = createRoom(socket.id, name, config, humanRoles)
+      socket.join(room.code)
+      socket.emit('room:created', { code: room.code })
+      broadcastRoomDirect(room.code)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Create failed',
+      })
+    }
+  })
+
+  socket.on('room:join', ({ code, name, requestedRole }) => {
+    try {
+      const room = joinRoom(code, socket.id, name, requestedRole)
+      socket.join(room.code)
+      broadcastRoomDirect(room.code)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Join failed',
+      })
+    }
+  })
+
+  socket.on('room:claimRole', ({ role }) => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      claimRole(room, socket.id, role)
+      broadcastRoomDirect(room.code)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Claim failed',
+      })
+    }
+  })
+
+  socket.on('room:start', () => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      startRoom(room, socket.id)
+      broadcastRoomDirect(room.code)
+      emitTimer(room)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Start failed',
+      })
+    }
+  })
+
+  socket.on('room:updateConfig', ({ config }) => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      updateRoomConfig(room, socket.id, config)
+      broadcastRoomDirect(room.code)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Update failed',
+      })
+    }
+  })
+
+  socket.on('room:kick', ({ socketId }) => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      kickPlayer(room, socket.id, socketId)
+      const target = io.sockets.sockets.get(socketId)
+      if (target) {
+        target.leave(room.code)
+        target.emit('room:error', { message: 'You were kicked' })
+      }
+      broadcastRoomDirect(room.code)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Kick failed',
+      })
+    }
+  })
+
+  socket.on('room:reassign', ({ socketId, role }) => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      reassignPlayer(room, socket.id, socketId, role)
+      broadcastRoomDirect(room.code)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Reassign failed',
+      })
+    }
+  })
+
+  socket.on('room:forceAdvance', () => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      const advanced = forceAdvance(room, socket.id)
+      if (advanced) broadcastAdvance(room)
+      else broadcastRoomDirect(room.code)
+      emitTimer(room)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Advance failed',
+      })
+    }
+  })
+
+  socket.on('room:setTimer', ({ seconds }) => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      setRoomTimer(room, socket.id, seconds)
+      broadcastRoomDirect(room.code)
+      emitTimer(room)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Timer failed',
+      })
+    }
+  })
+
+  socket.on('room:pause', () => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      pauseRoom(room, socket.id)
+      broadcastRoomDirect(room.code)
+      emitTimer(room)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Pause failed',
+      })
+    }
+  })
+
+  socket.on('room:resume', () => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      resumeRoom(room, socket.id)
+      broadcastRoomDirect(room.code)
+      emitTimer(room)
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Resume failed',
+      })
+    }
+  })
+
+  socket.on('order:submit', ({ order, expedite }) => {
+    try {
+      const room = findRoomBySocket(socket.id)
+      if (!room) throw new Error('Not in a room')
+      const result = submitOrder(room, socket.id, order, expedite)
+      if (result.advanced) {
+        broadcastAdvance(room)
+        emitTimer(room)
+      } else {
+        socket.emit('order:ack', { waitingOn: result.waitingOn })
+        broadcastRoomDirect(room.code)
+      }
+    } catch (err) {
+      socket.emit('room:error', {
+        message: err instanceof Error ? err.message : 'Submit failed',
+      })
+    }
+  })
+
+  socket.on('disconnect', () => {
+    const left = markDisconnected(socket.id)
+    if (!left) return
+    const { room, player } = left
+    io.to(room.code).emit('player:left', {
+      name: player.name,
+      role: player.role,
+    })
+    broadcastRoomDirect(room.code)
+
+    if (room.phase === 'playing' && player.role) {
+      const role = player.role
+      const existing = room.disconnectTimers.get(role)
+      if (existing) clearTimeout(existing)
+      const timer = setTimeout(() => {
+        const advanced = npcTakeover(room, role)
+        broadcastRoomDirect(room.code)
+        if (advanced) broadcastAdvance(room)
+        room.disconnectTimers.delete(role)
+      }, 60_000)
+      room.disconnectTimers.set(role, timer)
+    }
+  })
+})
+
+httpServer.listen(PORT, () => {
+  console.log(`supply-chain-sim server on http://localhost:${PORT}`)
+})

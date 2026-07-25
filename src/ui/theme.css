@@ -1,0 +1,114 @@
+:root {
+  /* Color ramps */
+  --green-50: #eef6f2;
+  --green-100: #d5ebe1;
+  --green-500: #0f6e56;
+  --green-600: #0b5542;
+  --green-700: #084434;
+  --ink-50: #f4f6f7;
+  --ink-100: #e4e8eb;
+  --ink-400: #5a6570;
+  --ink-700: #2a3238;
+  --ink-900: #14181c;
+  --line-200: #d5dcd3;
+  --line-300: #c2cbc0;
+  --amber-500: #8a3419;
+  --blue-500: #1d4e89;
+  --violet-500: #5b3d8a;
+  --red-500: #b42318;
+
+  /* Semantic */
+  --bg: #e7eee8;
+  --surface: #f7faf7;
+  --raised: #ffffff;
+  --overlay: rgba(20, 24, 28, 0.45);
+  --border: var(--line-200);
+  --text: var(--ink-900);
+  --text-muted: var(--ink-400);
+  --accent: var(--green-500);
+  --accent-strong: var(--green-600);
+  --accent-soft: rgba(15, 110, 86, 0.18);
+
+  /* Legacy aliases used across App.css */
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --accent-soft: rgba(15, 110, 86, 0.25);
+
+  /* Spacing / radius / elevation */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --shadow-1: 0 1px 2px rgba(20, 24, 28, 0.06);
+  --shadow-2: 0 4px 16px rgba(20, 24, 28, 0.08);
+  --shadow-3: 0 12px 32px rgba(20, 24, 28, 0.12);
+
+  /* Type */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Source Sans 3', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.5rem;
+
+  /* Charts */
+  --chart-ink: var(--ink-900);
+  --chart-muted: var(--ink-400);
+  --chart-grid: rgba(20, 24, 28, 0.08);
+  --chart-surface: var(--surface);
+  --chart-border: var(--border);
+  --chart-accent: var(--accent);
+  --chart-holding: var(--green-500);
+  --chart-stockout: var(--red-500);
+  --chart-ordering: var(--blue-500);
+  --chart-overtime: var(--amber-500);
+  --chart-expedite: var(--violet-500);
+  --chart-demand: var(--ink-900);
+
+  --motion-fast: 140ms;
+  --motion-med: 240ms;
+}
+
+[data-theme='dark'] {
+  --bg: #12161a;
+  --surface: #1a2127;
+  --raised: #222b33;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --border: #2e3942;
+  --text: #e8eef2;
+  --text-muted: #9aa7b2;
+  --accent: #3cb894;
+  --accent-strong: #5dcfab;
+  --accent-soft: rgba(60, 184, 148, 0.22);
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --chart-ink: #e8eef2;
+  --chart-muted: #9aa7b2;
+  --chart-grid: rgba(232, 238, 242, 0.1);
+  --chart-surface: #1a2127;
+  --chart-border: #2e3942;
+  --chart-demand: #e8eef2;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

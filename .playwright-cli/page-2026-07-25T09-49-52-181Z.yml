@@ -1,0 +1,91 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - heading "Supply Chain Sim" [level=1] [ref=e5]
+    - paragraph [ref=e6]: Save/export · online rooms · teaching · mobile pass-around
+  - main [ref=e7]:
+    - generic [ref=e8]:
+      - dialog [ref=e9]:
+        - generic [ref=e10]:
+          - paragraph [ref=e11]: Step 1 / 5
+          - heading "Pick a mode" [level=2] [ref=e12]
+          - paragraph [ref=e13]: Solo for one role, Multiplayer to pass one device, Online for networked rooms, Compare for policy experiments.
+          - generic [ref=e14]:
+            - button "Next" [ref=e15] [cursor=pointer]
+            - button "Skip" [ref=e16] [cursor=pointer]
+      - paragraph [ref=e17]: Richer costs, hot-seat multiplayer, online rooms, and teaching prompts. Pass the device around the table — or play solo with guided tips.
+      - paragraph [ref=e18]:
+        - button "Replay tour" [ref=e19] [cursor=pointer]
+      - generic [ref=e20]:
+        - button "Classic" [ref=e21] [cursor=pointer]
+        - button "Capacity stress" [ref=e22] [cursor=pointer]
+        - button "Multi-retailer FIFO" [ref=e23] [cursor=pointer]
+      - generic [ref=e24]:
+        - button "Solo" [ref=e25] [cursor=pointer]
+        - button "Multiplayer" [ref=e26] [cursor=pointer]
+        - button "Online" [ref=e27] [cursor=pointer]
+        - button "Compare" [ref=e28] [cursor=pointer]
+      - generic [ref=e29]:
+        - generic [ref=e30]:
+          - generic [ref=e31]: Your role
+          - combobox "Your role" [ref=e32]:
+            - option "Retailer 1" [selected]
+            - option "Wholesaler"
+            - option "Distributor"
+            - option "Factory"
+        - generic [ref=e33]:
+          - generic [ref=e34]: Auto policy (NPC)
+          - combobox "Auto policy (NPC)" [ref=e35]:
+            - option "Base-stock" [selected]
+            - option "Pass-through"
+            - option "Moving average"
+        - generic [ref=e36]:
+          - generic [ref=e37]: Retailers
+          - combobox "Retailers" [ref=e38]:
+            - option "1" [selected]
+            - option "2"
+            - option "3"
+        - generic [ref=e39]:
+          - generic [ref=e40]: Factory capacity
+          - spinbutton "Factory capacity" [ref=e41]
+        - generic [ref=e42]:
+          - generic [ref=e43]: Overtime allowed
+          - checkbox "Overtime allowed" [ref=e44]
+        - generic [ref=e45]:
+          - generic [ref=e46]: Teaching mode
+          - checkbox "Teaching mode" [checked] [ref=e47]
+        - generic [ref=e48]:
+          - generic [ref=e49]: Allocation
+          - combobox "Allocation" [ref=e50]:
+            - option "Proportional" [selected]
+            - option "Priority (R1→R3)"
+            - option "FIFO (R1→R3)"
+        - generic [ref=e51]:
+          - generic [ref=e52]: Order cost fixed
+          - spinbutton "Order cost fixed" [ref=e53]: "0.5"
+        - generic [ref=e54]:
+          - generic [ref=e55]: Order cost / unit
+          - spinbutton "Order cost / unit" [ref=e56]: "0"
+        - generic [ref=e57]:
+          - generic [ref=e58]: Overtime cost / unit
+          - spinbutton "Overtime cost / unit" [ref=e59]: "2"
+        - generic [ref=e60]:
+          - generic [ref=e61]: Expedite cost / unit
+          - spinbutton "Expedite cost / unit" [ref=e62]: "1"
+        - generic [ref=e63]:
+          - generic [ref=e64]: Horizon
+          - spinbutton "Horizon" [ref=e65]: "35"
+        - generic [ref=e66]:
+          - generic [ref=e67]: Seed
+          - spinbutton "Seed" [ref=e68]: "42"
+        - generic [ref=e69]:
+          - generic [ref=e70]: Demand noise σ
+          - spinbutton "Demand noise σ" [ref=e71]: "0"
+        - generic [ref=e72]:
+          - generic [ref=e73]: Base → stepped demand
+          - generic [ref=e74]:
+            - spinbutton "Base → stepped demand 8" [ref=e75]: "4"
+            - spinbutton [ref=e76]: "8"
+      - button "Start" [ref=e78] [cursor=pointer]
+      - generic [ref=e79]:
+        - heading "Library" [level=3] [ref=e80]
+        - paragraph [ref=e81]: No saved runs yet. Finish a game and hit Save.

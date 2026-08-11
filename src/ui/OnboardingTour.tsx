@@ -1,6 +1,5 @@
 import { useState } from 'react'
-
-const STORAGE_KEY = 'supply-chain-sim:onboarding:v1'
+import { markOnboardingDone } from './onboarding'
 
 const STEPS = [
   {
@@ -24,30 +23,6 @@ const STEPS = [
     body: 'When a run finishes, save it to your Library or export CSV/JSON for spreadsheets and sharing.',
   },
 ]
-
-export function shouldShowOnboarding(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== '1'
-  } catch {
-    return true
-  }
-}
-
-export function markOnboardingDone(): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, '1')
-  } catch {
-    /* ignore */
-  }
-}
-
-export function resetOnboarding(): void {
-  try {
-    localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    /* ignore */
-  }
-}
 
 interface OnboardingTourProps {
   open: boolean

@@ -20,11 +20,17 @@ export interface RoomPublicState {
   humanRoles: StageId[]
   players: RoomPlayer[]
   waitingOn: StageId[]
+  /**
+   * Compact broadcast view (history stripped). Full history is delivered via
+   * `week:advanced` / `room:history` and cached client-side per historyVersion.
+   */
   view: SimView | null
   yourRole: StageId | null
   /** Epoch ms deadline for current turn; null when no timer. */
   timerDeadline: number | null
   paused: boolean
+  /** Increments whenever the sim advances. Clients use it to cache history. */
+  historyVersion: number
   error?: string
 }
 
@@ -49,6 +55,8 @@ export type ClientToServerEvents = {
   'room:pause': () => void
   'room:resume': () => void
   'order:submit': (payload: { order: number; expedite?: boolean }) => void
+  /** Request full state incl. history after a version gap or on (re)join. */
+  'room:getHistory': () => void
 }
 
 export type ServerToClientEvents = {
@@ -59,6 +67,8 @@ export type ServerToClientEvents = {
   'room:timer': (payload: { deadline: number | null; remainingMs: number }) => void
   'room:error': (payload: { message: string }) => void
   'player:left': (payload: { name: string; role: StageId | null }) => void
+  /** Full state (with history) in response to room:getHistory. */
+  'room:history': (payload: RoomPublicState) => void
 }
 
 export function normalizeRoomCode(code: string): string {

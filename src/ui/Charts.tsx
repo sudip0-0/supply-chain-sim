@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   CartesianGrid,
   Legend,
@@ -28,26 +29,34 @@ interface ChartsProps {
 }
 
 export function Charts({ history, metrics }: ChartsProps) {
-  const stageIds = stageIdsFromHistory(history)
+  const stageIds = useMemo(() => stageIdsFromHistory(history), [history])
 
-  const inventoryData = history.map((h) => {
-    const row: Record<string, number> = { week: h.week }
-    for (const id of stageIds) {
-      row[id] = h.stages[id]?.inventory ?? 0
-    }
-    return row
-  })
+  const inventoryData = useMemo(
+    () =>
+      history.map((h) => {
+        const row: Record<string, number> = { week: h.week }
+        for (const id of stageIds) {
+          row[id] = h.stages[id]?.inventory ?? 0
+        }
+        return row
+      }),
+    [history, stageIds],
+  )
 
-  const orderData = history.map((h) => {
-    const row: Record<string, number> = {
-      week: h.week,
-      customer: h.customerDemand,
-    }
-    for (const id of stageIds) {
-      row[id] = h.stages[id]?.orderPlaced ?? 0
-    }
-    return row
-  })
+  const orderData = useMemo(
+    () =>
+      history.map((h) => {
+        const row: Record<string, number> = {
+          week: h.week,
+          customer: h.customerDemand,
+        }
+        for (const id of stageIds) {
+          row[id] = h.stages[id]?.orderPlaced ?? 0
+        }
+        return row
+      }),
+    [history, stageIds],
+  )
 
   if (history.length === 0) {
     return (

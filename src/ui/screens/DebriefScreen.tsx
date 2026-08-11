@@ -34,12 +34,12 @@ import {
   historyToCsv,
   historyToWideCsv,
 } from '../../persistence'
+import { ChartTooltip } from '../ChartTooltip'
 import {
-  ChartTooltip,
+  axisStyle,
   chartPalette,
   costBucketColors,
   gridProps,
-  axisStyle,
 } from '../chartTheme'
 import { formatRatio, formatStat, stageColor } from '../labels'
 
@@ -87,118 +87,148 @@ export function DebriefScreen({
     [history, config],
   )
   const { weekly, stages, chain, benchmark } = analytics
-  const stageIds = Object.keys(stages)
+  const stageIds = useMemo(() => Object.keys(stages), [stages])
 
   const gradeBlurb =
     benchmark.pctVsBaseStock <= 0
       ? `${Math.abs(benchmark.pctVsBaseStock).toFixed(0)}% below the base-stock benchmark`
       : `${benchmark.pctVsBaseStock.toFixed(0)}% above the base-stock benchmark`
 
-  const cumCostData = useMemo(() => {
-    const humanByWeek = new Map(
-      weekly.map((w) => [w.week, w.cumulativeChainCost]),
-    )
-    const policySeries = benchmark.policies.map((p) => {
-      const byWeek = new Map<number, number>()
-      for (const w of buildWeeklySeries(p.history)) {
-        byWeek.set(w.week, w.cumulativeChainCost)
-      }
-      return { label: p.label, byWeek }
-    })
-    return weekly.map((w) => {
-      const row: Record<string, number | string> = {
+  const series = useMemo(() => {
+    const cumCostData = (() => {
+      const humanByWeek = new Map(
+        weekly.map((w) => [w.week, w.cumulativeChainCost]),
+      )
+      const policySeries = benchmark.policies.map((p) => {
+        const byWeek = new Map<number, number>()
+        for (const w of buildWeeklySeries(p.history)) {
+          byWeek.set(w.week, w.cumulativeChainCost)
+        }
+        return { label: p.label, byWeek }
+      })
+      return weekly.map((w) => {
+        const row: Record<string, number | string> = {
+          week: w.week,
+          You: humanByWeek.get(w.week) ?? 0,
+        }
+        for (const p of policySeries) {
+          row[p.label] = p.byWeek.get(w.week) ?? 0
+        }
+        return row
+      })
+    })()
+
+    const ampData = stageIds.map((id) => ({
+      stage: stageLabel(id),
+      amplification: Number.isFinite(stages[id]!.echelonAmplification ?? NaN)
+        ? (stages[id]!.echelonAmplification ?? stages[id]!.bullwhipRatio)
+        : stages[id]!.bullwhipRatio,
+      bullwhip: Number.isFinite(stages[id]!.bullwhipRatio)
+        ? stages[id]!.bullwhipRatio
+        : 0,
+    }))
+
+    const orderFlowData = weekly.map((w) => {
+      const row: Record<string, number> = {
         week: w.week,
-        You: humanByWeek.get(w.week) ?? 0,
+        customer: w.customerDemand,
       }
-      for (const p of policySeries) {
-        row[p.label] = p.byWeek.get(w.week) ?? 0
+      for (const id of stageIds) {
+        row[id] = w.stages[id]?.orderPlaced ?? 0
       }
       return row
     })
-  }, [weekly, benchmark.policies])
 
-  const ampData = stageIds.map((id) => ({
-    stage: stageLabel(id),
-    amplification: Number.isFinite(stages[id]!.echelonAmplification ?? NaN)
-      ? (stages[id]!.echelonAmplification ?? stages[id]!.bullwhipRatio)
-      : stages[id]!.bullwhipRatio,
-    bullwhip: Number.isFinite(stages[id]!.bullwhipRatio)
-      ? stages[id]!.bullwhipRatio
-      : 0,
-  }))
+    const netInvData = weekly.map((w) => {
+      const row: Record<string, number> = { week: w.week }
+      for (const id of stageIds) {
+        row[id] = w.stages[id]?.netInventory ?? 0
+      }
+      return row
+    })
 
-  const orderFlowData = weekly.map((w) => {
-    const row: Record<string, number> = {
+    const pipelineData = weekly.map((w) => {
+      const row: Record<string, number> = { week: w.week }
+      for (const id of stageIds) {
+        row[id] = w.stages[id]?.pipeline ?? 0
+      }
+      return row
+    })
+
+    const weeklyCostData = weekly.map((w) => ({
       week: w.week,
-      customer: w.customerDemand,
+      holding: w.chainCost.holding,
+      stockout: w.chainCost.stockout,
+      ordering: w.chainCost.ordering,
+      overtime: w.chainCost.overtime,
+      expedite: w.chainCost.expedite,
+    }))
+
+    const costByStage = stageIds.map((id) => ({
+      stage: stageLabel(id),
+      holding: stages[id]!.costs.holding,
+      stockout: stages[id]!.costs.stockout,
+      ordering: stages[id]!.costs.ordering,
+      overtime: stages[id]!.costs.overtime,
+      expedite: stages[id]!.costs.expedite,
+    }))
+
+    const donutData = BUCKETS.map((b) => ({
+      name: b,
+      value: chain.costs[b],
+      fill: costBucketColors[b],
+    })).filter((d) => d.value > 0)
+
+    const efficiencyData = stageIds.map((id) => ({
+      stage: stageLabel(id),
+      costPerUnit: stages[id]!.costPerUnitDelivered,
+    }))
+
+    const factoryOps = weekly.map((w) => ({
+      week: w.week,
+      produced: w.factoryProduced,
+      overtime: w.factoryOvertime,
+      capacity: w.factoryCapacity ?? 0,
+      shortfall: w.stages.factory?.capacityShortfall ?? 0,
+      queue: w.stages.factory?.productionQueue ?? 0,
+    }))
+
+    const fillSeries = weekly.map((w) => {
+      const row: Record<string, number> = { week: w.week }
+      for (const id of stageIds) {
+        row[id] = (w.stages[id]?.fillRate ?? 1) * 100
+      }
+      return row
+    })
+
+    return {
+      cumCostData,
+      ampData,
+      orderFlowData,
+      netInvData,
+      pipelineData,
+      weeklyCostData,
+      costByStage,
+      donutData,
+      efficiencyData,
+      factoryOps,
+      fillSeries,
     }
-    for (const id of stageIds) {
-      row[id] = w.stages[id]?.orderPlaced ?? 0
-    }
-    return row
-  })
+  }, [weekly, stageIds, stages, chain, benchmark.policies])
 
-  const netInvData = weekly.map((w) => {
-    const row: Record<string, number> = { week: w.week }
-    for (const id of stageIds) {
-      row[id] = w.stages[id]?.netInventory ?? 0
-    }
-    return row
-  })
-
-  const pipelineData = weekly.map((w) => {
-    const row: Record<string, number> = { week: w.week }
-    for (const id of stageIds) {
-      row[id] = w.stages[id]?.pipeline ?? 0
-    }
-    return row
-  })
-
-  const weeklyCostData = weekly.map((w) => ({
-    week: w.week,
-    holding: w.chainCost.holding,
-    stockout: w.chainCost.stockout,
-    ordering: w.chainCost.ordering,
-    overtime: w.chainCost.overtime,
-    expedite: w.chainCost.expedite,
-  }))
-
-  const costByStage = stageIds.map((id) => ({
-    stage: stageLabel(id),
-    holding: stages[id]!.costs.holding,
-    stockout: stages[id]!.costs.stockout,
-    ordering: stages[id]!.costs.ordering,
-    overtime: stages[id]!.costs.overtime,
-    expedite: stages[id]!.costs.expedite,
-  }))
-
-  const donutData = BUCKETS.map((b) => ({
-    name: b,
-    value: chain.costs[b],
-    fill: costBucketColors[b],
-  })).filter((d) => d.value > 0)
-
-  const efficiencyData = stageIds.map((id) => ({
-    stage: stageLabel(id),
-    costPerUnit: stages[id]!.costPerUnitDelivered,
-  }))
-
-  const factoryOps = weekly.map((w) => ({
-    week: w.week,
-    produced: w.factoryProduced,
-    overtime: w.factoryOvertime,
-    capacity: w.factoryCapacity ?? 0,
-    shortfall: w.stages.factory?.capacityShortfall ?? 0,
-    queue: w.stages.factory?.productionQueue ?? 0,
-  }))
-
-  const fillSeries = weekly.map((w) => {
-    const row: Record<string, number> = { week: w.week }
-    for (const id of stageIds) {
-      row[id] = (w.stages[id]?.fillRate ?? 1) * 100
-    }
-    return row
-  })
+  const {
+    cumCostData,
+    ampData,
+    orderFlowData,
+    netInvData,
+    pipelineData,
+    weeklyCostData,
+    costByStage,
+    donutData,
+    efficiencyData,
+    factoryOps,
+    fillSeries,
+  } = series
 
   const decisionRows = useMemo(() => {
     const rows = history.map((h) => {

@@ -4,11 +4,16 @@ import {
   claimRole,
   createRoom,
   forceAdvance,
+  EMPTY_ROOM_TTL_MS,
+  getRoom,
   joinRoom,
   kickPlayer,
+  markDisconnected,
+  MAX_ROOMS_PER_SOCKET,
   npcTakeover,
   startRoom,
   submitOrder,
+  sweepRooms,
   toPublicState,
   updateRoomConfig,
 } from './rooms.ts'
@@ -158,5 +163,97 @@ describe('rooms', () => {
     const finished = toPublicState(room, 'host1')
     expect(finished.config.demands).toEqual(room.sim?.config.demands)
     expect(finished.config.demands?.['retailer-1']).toHaveLength(8)
+  })
+
+  it('compact state strips history; full state includes it', () => {
+    const room = createRoom(
+      'host1',
+      'Ada',
+      { horizon: 5, seed: 2, baseDemand: 4, demandNoise: 0 },
+      ['retailer-1'],
+    )
+    startRoom(room, 'host1')
+    for (let w = 0; w < 3; w++) submitOrder(room, 'host1', 4, false)
+    expect(room.sim?.week).toBe(3)
+
+    const compact = toPublicState(room, 'host1', false)
+    expect(compact.view?.history).toEqual([])
+    expect(compact.historyVersion).toBe(3)
+
+    const full = toPublicState(room, 'host1', true)
+    expect(full.view?.history.length).toBe(3)
+    expect(full.historyVersion).toBe(3)
+  })
+
+  it('increments historyVersion on every advance', () => {
+    const room = createRoom(
+      'host1',
+      'Ada',
+      { horizon: 5, seed: 3, baseDemand: 4, demandNoise: 0 },
+      ['retailer-1', 'wholesaler'],
+    )
+    joinRoom(room.code, 'guest1', 'Ben')
+    claimRole(room, 'guest1', 'wholesaler')
+    startRoom(room, 'host1')
+    expect(room.historyVersion).toBe(0)
+    submitOrder(room, 'host1', 4, false)
+    expect(room.historyVersion).toBe(0)
+    submitOrder(room, 'guest1', 4, false)
+    expect(room.historyVersion).toBe(1)
+    expect(toPublicState(room, 'host1').historyVersion).toBe(1)
+  })
+
+  it('caps rooms per socket', () => {
+    for (let i = 0; i < MAX_ROOMS_PER_SOCKET; i++) {
+      createRoom('spammer', `Host ${i}`, { horizon: 5, seed: i }, [
+        'retailer-1',
+      ])
+    }
+    expect(() =>
+      createRoom('spammer', 'Too many', { horizon: 5, seed: 1 }, [
+        'retailer-1',
+      ]),
+    ).toThrow(/Too many rooms/i)
+  })
+
+  it('sweeps rooms empty past TTL and keeps recent ones', () => {
+    const stale = createRoom('host1', 'Ada', { horizon: 5, seed: 1 }, [
+      'retailer-1',
+    ])
+    const fresh = createRoom('host2', 'Bob', { horizon: 5, seed: 2 }, [
+      'retailer-1',
+    ])
+    const now = Date.now()
+
+    // Not empty yet: nothing swept.
+    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(0)
+
+    // Both fully disconnected.
+    markDisconnected('host1')
+    markDisconnected('host2')
+    expect(sweepRooms(now + 1_000)).toBe(0)
+
+    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(2)
+    expect(getRoom(stale.code)).toBeUndefined()
+    expect(getRoom(fresh.code)).toBeUndefined()
+  })
+
+  it('keeps rooms while any player is connected, sweeps when all leave', () => {
+    const room = createRoom('host1', 'Ada', { horizon: 5, seed: 1 }, [
+      'retailer-1',
+      'wholesaler',
+    ])
+    joinRoom(room.code, 'guest1', 'Ben')
+    claimRole(room, 'guest1', 'wholesaler')
+    const now = Date.now()
+
+    markDisconnected('guest1')
+    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(0)
+    expect(getRoom(room.code)).toBeDefined()
+
+    // All disconnected -> eligible; reconnect revives it.
+    markDisconnected('host1')
+    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(1)
+    expect(getRoom(room.code)).toBeUndefined()
   })
 })

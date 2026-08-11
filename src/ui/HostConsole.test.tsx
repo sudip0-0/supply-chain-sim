@@ -34,6 +34,7 @@ function lobbyState(partial?: Partial<RoomPublicState>): RoomPublicState {
     yourRole: 'retailer-1',
     timerDeadline: null,
     paused: false,
+    historyVersion: 0,
     ...partial,
   }
 }

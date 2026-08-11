@@ -20,6 +20,7 @@ import {
   setTimerExpiredHandler,
   startRoom,
   submitOrder,
+  sweepRooms,
   toPublicState,
   updateRoomConfig,
   type Room,
@@ -47,14 +48,15 @@ function broadcastRoomDirect(code: string): void {
     if (!socket.rooms.has(code)) continue
     const r = findRoomBySocket(socket.id)
     if (!r) continue
-    socket.emit('room:state', toPublicState(r, socket.id))
+    // Compact state: no history (delivered via week:advanced / room:history).
+    socket.emit('room:state', toPublicState(r, socket.id, false))
   }
 }
 
 function broadcastAdvance(room: Room): void {
   for (const [, s] of io.sockets.sockets) {
     if (!s.rooms.has(room.code)) continue
-    const state = toPublicState(room, s.id)
+    const state = toPublicState(room, s.id, true)
     s.emit('week:advanced', state)
     s.emit('room:state', state)
   }
@@ -244,6 +246,12 @@ io.on('connection', (socket) => {
     }
   })
 
+  socket.on('room:getHistory', () => {
+    const room = findRoomBySocket(socket.id)
+    if (!room) return
+    socket.emit('room:history', toPublicState(room, socket.id, true))
+  })
+
   socket.on('disconnect', () => {
     const left = markDisconnected(socket.id)
     if (!left) return
@@ -272,3 +280,10 @@ io.on('connection', (socket) => {
 httpServer.listen(PORT, () => {
   console.log(`supply-chain-sim server on http://localhost:${PORT}`)
 })
+
+// Periodic GC for abandoned rooms (10 min after the last player disconnects).
+const sweeper = setInterval(() => {
+  const removed = sweepRooms()
+  if (removed > 0) console.log(`swept ${removed} abandoned room(s)`)
+}, 60_000)
+sweeper.unref?.()

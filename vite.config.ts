@@ -11,6 +11,20 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    reportCompressedSize: true,
+    // Split stable vendor code so app updates don't invalidate big caches.
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/recharts')) return 'charts'
+          if (id.includes('node_modules/socket.io-client')) return 'net'
+          if (id.includes('node_modules/react')) return 'react'
+          return undefined
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],

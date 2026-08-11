@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   deleteRun,
   exportRunCsv,
@@ -14,9 +14,13 @@ interface RunLibraryProps {
 
 export function RunLibrary({ onOpen, refreshKey = 0 }: RunLibraryProps) {
   const [tick, setTick] = useState(0)
-  const runs = listRuns()
-  void refreshKey
-  void tick
+  // listRuns() parses localStorage — only re-read when something changed.
+  // (refreshKey/tick are intentional cache-invalidation keys, not data.)
+  const runs = useMemo(() => {
+    void refreshKey
+    void tick
+    return listRuns()
+  }, [refreshKey, tick])
 
   if (runs.length === 0) {
     return (

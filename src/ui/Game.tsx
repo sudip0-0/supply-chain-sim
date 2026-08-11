@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   activeStages,
   comparePolicies,
   createSim,
   getTeachingPrompts,
   getView,
-  monteCarloCompare,
+  monteCarloCompareAsync,
   runToEnd,
   stageLabel,
   step,
@@ -26,7 +26,7 @@ import { OnlineScreen } from './screens/OnlineScreen'
 import { PlayScreen } from './screens/PlayScreen'
 import { SetupScreen } from './screens/SetupScreen'
 import type { ScenarioForm } from './labels'
-import { shouldShowOnboarding } from './OnboardingTour'
+import { shouldShowOnboarding } from './onboarding'
 import { SaveExportBar } from './RunLibrary'
 import {
   DEFAULT_FORM,
@@ -124,6 +124,12 @@ export function Game() {
   const [tourOpen, setTourOpen] = useState(false)
   const [libraryRefreshKey, setLibraryRefreshKey] = useState(0)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [mcProgress, setMcProgress] = useState<{
+    done: number
+    total: number
+  } | null>(null)
+  const mcRunIdRef = useRef(0)
+  const mcSignalRef = useRef({ aborted: false })
 
   useEffect(() => {
     if (shouldShowOnboarding()) setTourOpen(true)
@@ -136,6 +142,9 @@ export function Game() {
   )
 
   const clearActiveRun = () => {
+    mcRunIdRef.current += 1
+    mcSignalRef.current.aborted = true
+    setMcProgress(null)
     setSim(null)
     setCompareRuns(null)
     setMonteCarlo(null)
@@ -176,13 +185,34 @@ export function Game() {
   const runCompare = () => {
     const scenario = scenarioFromForm(form, 'compare')
     if (form.monteCarloRuns > 1) {
-      setMonteCarlo(
-        monteCarloCompare(scenario, policyA, policyB, form.monteCarloRuns),
-      )
+      const runs = form.monteCarloRuns
+      const runId = mcRunIdRef.current + 1
+      mcRunIdRef.current = runId
+      const signal = { aborted: false }
+      mcSignalRef.current = signal
+      setSim(null)
       setCompareRuns(null)
+      setMonteCarlo(null)
+      setReviewedRun(null)
+      setShowOnline(false)
+      setSavedMessage(null)
+      setMcProgress({ done: 0, total: runs })
+      void monteCarloCompareAsync(scenario, policyA, policyB, runs, {
+        signal,
+        onProgress: (done, total) => {
+          if (mcRunIdRef.current === runId) {
+            setMcProgress({ done, total })
+          }
+        },
+      }).then((result) => {
+        if (mcRunIdRef.current !== runId) return
+        setMcProgress(null)
+        setMonteCarlo(result)
+      })
     } else {
       setCompareRuns(comparePolicies(scenario, policyA, policyB))
       setMonteCarlo(null)
+      setMcProgress(null)
     }
     setSim(null)
     setReviewedRun(null)
@@ -269,6 +299,33 @@ export function Game() {
         getScenario={() => scenarioFromForm(form, 'online')}
         onBack={() => setShowOnline(false)}
       />
+    )
+  }
+
+  if (mcProgress) {
+    const pct = mcProgress.total > 0 ? mcProgress.done / mcProgress.total : 0
+    return (
+      <div className="game">
+        <header className="game-header">
+          <div>
+            <p className="week">Monte Carlo in progress…</p>
+            <p className="role-line">
+              {mcProgress.total} seeds · {policyA} vs {policyB}
+            </p>
+          </div>
+          <button type="button" className="ghost" onClick={reset}>
+            Cancel
+          </button>
+        </header>
+        <div className="panel">
+          <div className="ui-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
+            <div style={{ width: `${pct * 100}%` }} />
+          </div>
+          <p className="metrics-sub">
+            {mcProgress.done} / {mcProgress.total} runs…
+          </p>
+        </div>
+      </div>
     )
   }
 

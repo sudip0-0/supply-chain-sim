@@ -1,6 +1,7 @@
 import { POLICIES, SCENARIO_PRESETS, type PolicyKind } from '../../engine'
 import { POLICY_LABELS, type ScenarioForm } from '../labels'
-import { OnboardingTour, resetOnboarding } from '../OnboardingTour'
+import { OnboardingTour } from '../OnboardingTour'
+import { resetOnboarding } from '../onboarding'
 import { RunLibrary } from '../RunLibrary'
 import { type AppMode } from '../scenario'
 import { ScenarioFields } from '../setup/ScenarioFields'

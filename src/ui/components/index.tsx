@@ -1,7 +1,4 @@
 import {
-  createContext,
-  useContext,
-  useEffect,
   useId,
   useState,
   type ButtonHTMLAttributes,
@@ -10,7 +7,6 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react'
-
 export function Button({
   variant = 'ghost',
   className = '',
@@ -269,37 +265,4 @@ export function Accordion({
       {open && <div className="setup-section-body">{children}</div>}
     </section>
   )
-}
-
-const ThemeCtx = createContext<{
-  theme: 'light' | 'dark'
-  toggle: () => void
-}>({ theme: 'light', toggle: () => undefined })
-
-const THEME_KEY = 'scs-theme'
-
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window === 'undefined') return 'light'
-    const stored = localStorage.getItem(THEME_KEY) as 'light' | 'dark' | null
-    if (stored) return stored
-    return window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light'
-  })
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    localStorage.setItem(THEME_KEY, theme)
-  }, [theme])
-
-  const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
-
-  return (
-    <ThemeCtx.Provider value={{ theme, toggle }}>{children}</ThemeCtx.Provider>
-  )
-}
-
-export function useTheme() {
-  return useContext(ThemeCtx)
 }

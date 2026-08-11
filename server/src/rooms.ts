@@ -8,6 +8,7 @@ import {
   step,
   type SimConfig,
   type SimState,
+  type SimView,
   type StageId,
 } from '../../src/engine/index.ts'
 import {
@@ -40,7 +41,16 @@ export interface Room {
   /** Remaining ms when paused. */
   pauseRemainingMs: number | null
   timerHandle: ReturnType<typeof setTimeout> | null
+  /** Epoch ms when the room became fully disconnected; null while active. */
+  emptySince: number | null
+  /** Increments each time the sim advances; lets clients cache history. */
+  historyVersion: number
 }
+
+/** Rooms with no connected players are swept after this long. */
+export const EMPTY_ROOM_TTL_MS = 10 * 60_000
+/** Upper bound on rooms created by one socket (anti-spam). */
+export const MAX_ROOMS_PER_SOCKET = 5
 
 const rooms = new Map<string, Room>()
 const socketToRoom = new Map<string, string>()
@@ -67,6 +77,44 @@ export function getRoom(code: string): Room | undefined {
 export function findRoomBySocket(socketId: string): Room | undefined {
   const code = socketToRoom.get(socketId)
   return code ? rooms.get(code) : undefined
+}
+
+function roomsForSocket(socketId: string): number {
+  let count = 0
+  for (const room of rooms.values()) {
+    if (room.players.has(socketId)) count += 1
+  }
+  return count
+}
+
+function refreshEmptySince(room: Room): void {
+  const anyConnected = [...room.players.values()].some((p) => p.connected)
+  room.emptySince = anyConnected ? null : Date.now()
+}
+
+function disposeRoom(room: Room): void {
+  clearTurnTimer(room)
+  for (const t of room.disconnectTimers.values()) clearTimeout(t)
+  room.disconnectTimers.clear()
+  for (const socketId of room.players.keys()) {
+    socketToRoom.delete(socketId)
+  }
+  rooms.delete(room.code)
+}
+
+/**
+ * Delete rooms whose players have all been disconnected for > EMPTY_ROOM_TTL_MS.
+ * Returns the number of rooms removed. Call from a periodic timer.
+ */
+export function sweepRooms(now = Date.now()): number {
+  let removed = 0
+  for (const room of [...rooms.values()]) {
+    if (room.emptySince != null && now - room.emptySince > EMPTY_ROOM_TTL_MS) {
+      disposeRoom(room)
+      removed += 1
+    }
+  }
+  return removed
 }
 
 function assertHost(room: Room, requesterId: string): void {
@@ -110,6 +158,9 @@ export function createRoom(
   config: Partial<SimConfig>,
   humanRoles: StageId[],
 ): Room {
+  if (roomsForSocket(hostSocketId) >= MAX_ROOMS_PER_SOCKET) {
+    throw new Error(`Too many rooms from one client (max ${MAX_ROOMS_PER_SOCKET})`)
+  }
   let code = generateRoomCode()
   while (rooms.has(code)) code = generateRoomCode()
 
@@ -131,6 +182,8 @@ export function createRoom(
     paused: false,
     pauseRemainingMs: null,
     timerHandle: null,
+    emptySince: null,
+    historyVersion: 0,
   }
 
   room.players.set(hostSocketId, {
@@ -142,6 +195,7 @@ export function createRoom(
   })
   rooms.set(code, room)
   socketToRoom.set(hostSocketId, code)
+  refreshEmptySince(room)
   return room
 }
 
@@ -171,6 +225,7 @@ export function joinRoom(
         room.disconnectTimers.delete(reconnect.role)
       }
     }
+    refreshEmptySince(room)
     return room
   }
 
@@ -196,6 +251,7 @@ export function joinRoom(
     submitted: false,
   })
   socketToRoom.set(socketId, room.code)
+  refreshEmptySince(room)
   return room
 }
 
@@ -448,6 +504,7 @@ function advanceIfReady(room: Room): boolean {
     syncSimHumans(room)
     room.sim = step(room.sim, {})
     room.pending.clear()
+    room.historyVersion += 1
     if (room.sim.done) {
       room.phase = 'finished'
       clearTurnTimer(room)
@@ -469,6 +526,7 @@ function advanceIfReady(room: Room): boolean {
   room.sim = step(room.sim, { orders, expedite: expediteMap })
   room.pending.clear()
   for (const p of room.players.values()) p.submitted = false
+  room.historyVersion += 1
   if (room.sim.done) {
     room.phase = 'finished'
     clearTurnTimer(room)
@@ -538,18 +596,29 @@ export function markDisconnected(socketId: string): {
   const player = room.players.get(socketId)
   if (!player) return null
   player.connected = false
+  refreshEmptySince(room)
   return { room, player }
 }
 
 export function toPublicState(
   room: Room,
   forSocketId: string,
+  includeHistory = false,
 ): RoomPublicState {
   const you = room.players.get(forSocketId)
   const waitingOn =
     room.phase === 'playing'
       ? room.humanRoles.filter((r) => !room.pending.has(r))
       : []
+
+  let view: SimView | null = null
+  if (room.sim) {
+    view = getView(room.sim)
+    if (!includeHistory) {
+      // Compact broadcast: strip history; delivered separately on version change.
+      view = { ...view, history: [] }
+    }
+  }
 
   return {
     code: room.code,
@@ -559,10 +628,11 @@ export function toPublicState(
     humanRoles: room.humanRoles,
     players: [...room.players.values()],
     waitingOn,
-    view: room.sim ? getView(room.sim) : null,
+    view,
     yourRole: you?.role ?? null,
     timerDeadline: room.timerDeadline,
     paused: room.paused,
+    historyVersion: room.historyVersion,
   }
 }
 

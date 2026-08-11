@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { SimConfig, StageId } from '../engine'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { SimConfig, StageId, WeekSnapshot } from '../engine'
 import type { RoomPublicState } from './protocol'
 import { connectSocket, disconnectSocket, getSocket } from './socket'
 
@@ -10,11 +10,16 @@ export function useRoom() {
   const [code, setCode] = useState<string | null>(null)
   const [timerRemainingMs, setTimerRemainingMs] = useState<number | null>(null)
 
+  // Cache of the most recent full history, keyed by the server's historyVersion.
+  const historyRef = useRef<WeekSnapshot[]>([])
+  const historyVersionRef = useRef(0)
+
   useEffect(() => {
     const s = connectSocket()
-    const onConnect = () => setConnected(true)
-    const onDisconnect = () => setConnected(false)
-    const onState = (payload: RoomPublicState) => {
+
+    const applyFullState = (payload: RoomPublicState) => {
+      historyRef.current = payload.view?.history ?? []
+      historyVersionRef.current = payload.historyVersion
       setState(payload)
       setCode(payload.code)
       setError(null)
@@ -24,17 +29,39 @@ export function useRoom() {
         setTimerRemainingMs(null)
       }
     }
-    const onCreated = (payload: { code: string }) => setCode(payload.code)
-    const onError = (payload: { message: string }) => setError(payload.message)
-    const onWeek = (payload: RoomPublicState) => {
-      setState(payload)
+
+    /** Merge cached history into a compact broadcast when versions match. */
+    const applyCompactState = (payload: RoomPublicState) => {
+      setCode(payload.code)
       setError(null)
+      const versionGap = payload.historyVersion !== historyVersionRef.current
+      if (versionGap && payload.view) {
+        // We are behind: request the full history once.
+        s.emit('room:getHistory')
+      }
+      if (
+        payload.view &&
+        !versionGap &&
+        historyRef.current.length > 0
+      ) {
+        setState({ ...payload, view: { ...payload.view, history: historyRef.current } })
+      } else {
+        setState(payload)
+      }
       if (payload.timerDeadline != null) {
         setTimerRemainingMs(Math.max(0, payload.timerDeadline - Date.now()))
       } else {
         setTimerRemainingMs(null)
       }
     }
+
+    const onConnect = () => setConnected(true)
+    const onDisconnect = () => setConnected(false)
+    const onState = (payload: RoomPublicState) => applyCompactState(payload)
+    const onCreated = (payload: { code: string }) => setCode(payload.code)
+    const onError = (payload: { message: string }) => setError(payload.message)
+    const onWeek = (payload: RoomPublicState) => applyFullState(payload)
+    const onHistory = (payload: RoomPublicState) => applyFullState(payload)
     const onTimer = (payload: {
       deadline: number | null
       remainingMs: number
@@ -54,6 +81,7 @@ export function useRoom() {
     s.on('room:error', onError)
     s.on('week:advanced', onWeek)
     s.on('room:timer', onTimer)
+    s.on('room:history', onHistory)
     setConnected(s.connected)
 
     return () => {
@@ -64,17 +92,20 @@ export function useRoom() {
       s.off('room:error', onError)
       s.off('week:advanced', onWeek)
       s.off('room:timer', onTimer)
+      s.off('room:history', onHistory)
     }
   }, [])
 
   // Local countdown tick
+  const deadline = state?.timerDeadline ?? null
+  const hasTimer = timerRemainingMs != null
   useEffect(() => {
-    if (timerRemainingMs == null || !state?.timerDeadline) return
+    if (!hasTimer || deadline == null) return
     const id = setInterval(() => {
-      setTimerRemainingMs(Math.max(0, (state.timerDeadline ?? 0) - Date.now()))
+      setTimerRemainingMs(Math.max(0, deadline - Date.now()))
     }, 250)
     return () => clearInterval(id)
-  }, [state?.timerDeadline, timerRemainingMs == null])
+  }, [deadline, hasTimer])
 
   const createRoom = useCallback(
     (name: string, config: Partial<SimConfig>, humanRoles: StageId[]) => {
@@ -138,6 +169,8 @@ export function useRoom() {
 
   const leave = useCallback(() => {
     disconnectSocket()
+    historyRef.current = []
+    historyVersionRef.current = 0
     setState(null)
     setCode(null)
     setError(null)

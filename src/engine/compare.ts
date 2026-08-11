@@ -122,3 +122,53 @@ export function monteCarloCompare(
     ],
   }
 }
+
+export interface MonteCarloProgress {
+  done: number
+  total: number
+}
+
+export interface MonteCarloAsyncOptions {
+  onProgress?: (done: number, total: number) => void
+  /** Set `aborted` to true to stop the run early. */
+  signal?: { aborted: boolean }
+}
+
+/**
+ * Non-blocking variant of monteCarloCompare: yields to the event loop every
+ * few runs so the UI stays responsive. Returns null when cancelled.
+ */
+export async function monteCarloCompareAsync(
+  scenario: Partial<SimConfig>,
+  policyA: PolicyKind,
+  policyB: PolicyKind,
+  runs: number,
+  options?: MonteCarloAsyncOptions,
+): Promise<MonteCarloCompareResult | null> {
+  const n = Math.max(1, Math.floor(runs))
+  const baseSeed = scenario.seed ?? 42
+  const runsA: RunSummary[] = []
+  const runsB: RunSummary[] = []
+  const YIELD_EVERY = 4
+
+  for (let i = 0; i < n; i++) {
+    if (options?.signal?.aborted) return null
+    const seed = baseSeed + i
+    runsA.push(runAutoSim({ ...scenario, seed, policy: policyA }))
+    runsB.push(runAutoSim({ ...scenario, seed, policy: policyB }))
+    options?.onProgress?.(i + 1, n)
+    if ((i + 1) % YIELD_EVERY === 0 || i === n - 1) {
+      // Let the UI paint between batches.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+  }
+
+  return {
+    runs: n,
+    baseSeed,
+    policies: [
+      summarizePolicyRuns(policyA, runsA),
+      summarizePolicyRuns(policyB, runsB),
+    ],
+  }
+}

@@ -23,8 +23,10 @@ export type {
 export {
   comparePolicies,
   monteCarloCompare,
+  monteCarloCompareAsync,
   runAutoSim,
 } from './compare'
+export type { MonteCarloAsyncOptions, MonteCarloProgress } from './compare'
 export {
   createDemandSeries,
   createRandomWalkDemand,

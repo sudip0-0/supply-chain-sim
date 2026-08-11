@@ -3,6 +3,7 @@ import { allocate } from './allocation'
 import {
   comparePolicies,
   monteCarloCompare,
+  monteCarloCompareAsync,
   runAutoSim,
 } from './compare'
 import { createStepDemand, createStochasticDemand } from './demand'
@@ -55,6 +56,46 @@ function baseStage(partial?: Partial<StageState>): StageState {
     ...partial,
   }
 }
+
+describe('monteCarloCompareAsync', () => {
+  it('matches the sync result and reports progress', async () => {
+    const scenario = {
+      horizon: 10,
+      seed: 7,
+      baseDemand: 4,
+      steppedDemand: 8,
+      stepWeek: 5,
+      demandNoise: 0,
+      retailerCount: 1,
+    }
+    const progress: number[] = []
+    const result = await monteCarloCompareAsync(
+      scenario,
+      'baseStock',
+      'passThrough',
+      3,
+      { onProgress: (done) => progress.push(done) },
+    )
+    expect(result).toEqual(
+      monteCarloCompare(scenario, 'baseStock', 'passThrough', 3),
+    )
+    expect(progress).toEqual([1, 2, 3])
+  })
+
+  it('returns null when cancelled', async () => {
+    const signal = { aborted: false }
+    const promise = monteCarloCompareAsync(
+      { horizon: 20, seed: 1, baseDemand: 4, retailerCount: 1 },
+      'baseStock',
+      'movingAverage',
+      50,
+      { signal },
+    )
+    signal.aborted = true
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(await promise).toBeNull()
+  })
+})
 
 describe('createStepDemand', () => {
   it('steps up after the configured week', () => {

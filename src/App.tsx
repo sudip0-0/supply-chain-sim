@@ -1,5 +1,6 @@
 import { Game } from './ui/Game'
-import { ThemeProvider, useTheme } from './ui/components'
+import { ThemeProvider } from './ui/theme'
+import { useTheme } from './ui/useTheme'
 import './ui/theme.css'
 import './App.css'
 

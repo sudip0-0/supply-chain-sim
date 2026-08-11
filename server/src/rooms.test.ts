@@ -9,8 +9,10 @@ import {
   joinRoom,
   kickPlayer,
   markDisconnected,
+  MAX_CHAT_MESSAGES,
   MAX_ROOMS_PER_SOCKET,
   npcTakeover,
+  pushChat,
   startRoom,
   submitOrder,
   sweepRooms,
@@ -224,16 +226,18 @@ describe('rooms', () => {
       'retailer-1',
     ])
     const now = Date.now()
+    // Generous margins: markDisconnected stamps emptySince a few ms after `now`.
+    const afterTtl = now + EMPTY_ROOM_TTL_MS + 60_000
 
     // Not empty yet: nothing swept.
-    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(0)
+    expect(sweepRooms(afterTtl)).toBe(0)
 
     // Both fully disconnected.
     markDisconnected('host1')
     markDisconnected('host2')
     expect(sweepRooms(now + 1_000)).toBe(0)
 
-    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(2)
+    expect(sweepRooms(afterTtl)).toBe(2)
     expect(getRoom(stale.code)).toBeUndefined()
     expect(getRoom(fresh.code)).toBeUndefined()
   })
@@ -246,14 +250,61 @@ describe('rooms', () => {
     joinRoom(room.code, 'guest1', 'Ben')
     claimRole(room, 'guest1', 'wholesaler')
     const now = Date.now()
+    const afterTtl = now + EMPTY_ROOM_TTL_MS + 60_000
 
     markDisconnected('guest1')
-    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(0)
+    expect(sweepRooms(afterTtl)).toBe(0)
     expect(getRoom(room.code)).toBeDefined()
 
     // All disconnected -> eligible; reconnect revives it.
     markDisconnected('host1')
-    expect(sweepRooms(now + EMPTY_ROOM_TTL_MS + 1)).toBe(1)
+    expect(sweepRooms(afterTtl)).toBe(1)
     expect(getRoom(room.code)).toBeUndefined()
+  })
+
+  it('allows mid-game spectator joins without a role', () => {
+    const room = createRoom(
+      'host1',
+      'Ada',
+      { horizon: 5, seed: 2, baseDemand: 4, demandNoise: 0 },
+      ['retailer-1'],
+    )
+    startRoom(room, 'host1')
+    expect(room.phase).toBe('playing')
+
+    const spectator = joinRoom(room.code, 'guest1', 'Teacher')
+    expect(spectator.players.get('guest1')?.role).toBeNull()
+    expect(toPublicState(room, 'guest1').yourRole).toBeNull()
+    // Spectators cannot claim roles mid-game.
+    expect(() => claimRole(room, 'guest1', 'retailer-1')).toThrow(
+      /Cannot claim role now/,
+    )
+    // Requesting a role mid-game is rejected.
+    expect(() =>
+      joinRoom(room.code, 'guest2', 'Late', 'retailer-1'),
+    ).toThrow(/already started/i)
+  })
+
+  it('join is idempotent for the same socket', () => {
+    const room = createRoom('host1', 'Ada', { horizon: 5, seed: 1 }, [
+      'retailer-1',
+    ])
+    joinRoom(room.code, 'host1', 'Ada')
+    expect(room.players.size).toBe(1)
+    expect(room.players.get('host1')?.role).toBe('retailer-1')
+  })
+
+  it('caps the chat log and tags system messages', () => {
+    const room = createRoom('host1', 'Ada', { horizon: 5, seed: 1 }, [
+      'retailer-1',
+    ])
+    for (let i = 0; i < MAX_CHAT_MESSAGES + 20; i++) {
+      pushChat(room, 'Ada', 'retailer-1', `msg ${i}`)
+    }
+    expect(room.chat).toHaveLength(MAX_CHAT_MESSAGES)
+    expect(room.chat[0]?.message).toBe('msg 20')
+    const system = pushChat(room, 'System', null, 'run over', true)
+    expect(system.system).toBe(true)
+    expect(system.name).toBe('System')
   })
 })

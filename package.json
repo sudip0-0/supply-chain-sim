@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:online": "tsx scripts/online-smoke.ts",
+    "smoke:features": "tsx scripts/online-features.ts",
     "e2e": "tsx scripts/e2e.ts"
   },
   "dependencies": {

@@ -4,6 +4,7 @@ import type {
   ClientToServerEvents,
   ServerToClientEvents,
 } from '../../src/net/protocol.ts'
+import type { StageId } from '../../src/engine/index.ts'
 import {
   claimRole,
   createRoom,
@@ -14,6 +15,7 @@ import {
   markDisconnected,
   npcTakeover,
   pauseRoom,
+  pushChat,
   reassignPlayer,
   resumeRoom,
   setRoomTimer,
@@ -60,6 +62,26 @@ function broadcastAdvance(room: Room): void {
     s.emit('week:advanced', state)
     s.emit('room:state', state)
   }
+  if (room.phase === 'finished' && !room.finishAnnounced) {
+    room.finishAnnounced = true
+    io.to(room.code).emit(
+      'chat:message',
+      pushChat(room, 'System', null, 'Run finished — check the debrief.', true),
+    )
+  }
+}
+
+function broadcastChat(
+  room: Room,
+  name: string,
+  role: StageId | null,
+  message: string,
+  system = false,
+): void {
+  io.to(room.code).emit(
+    'chat:message',
+    pushChat(room, name, role, message, system),
+  )
 }
 
 function emitTimer(room: Room): void {
@@ -79,6 +101,7 @@ io.on('connection', (socket) => {
       const room = createRoom(socket.id, name, config, humanRoles)
       socket.join(room.code)
       socket.emit('room:created', { code: room.code })
+      socket.emit('chat:history', room.chat)
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
@@ -89,8 +112,13 @@ io.on('connection', (socket) => {
 
   socket.on('room:join', ({ code, name, requestedRole }) => {
     try {
+      const wasPresent = findRoomBySocket(socket.id) != null
       const room = joinRoom(code, socket.id, name, requestedRole)
       socket.join(room.code)
+      socket.emit('chat:history', room.chat)
+      if (!wasPresent) {
+        broadcastChat(room, name, requestedRole ?? null, 'joined the room', true)
+      }
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
@@ -117,6 +145,13 @@ io.on('connection', (socket) => {
       const room = findRoomBySocket(socket.id)
       if (!room) throw new Error('Not in a room')
       startRoom(room, socket.id)
+      broadcastChat(
+        room,
+        'System',
+        null,
+        `Game started — ${room.humanRoles.length} human seat(s), week 1.`,
+        true,
+      )
       broadcastRoomDirect(room.code)
       emitTimer(room)
     } catch (err) {
@@ -143,11 +178,15 @@ io.on('connection', (socket) => {
     try {
       const room = findRoomBySocket(socket.id)
       if (!room) throw new Error('Not in a room')
+      const target = room.players.get(socketId)
       kickPlayer(room, socket.id, socketId)
-      const target = io.sockets.sockets.get(socketId)
       if (target) {
-        target.leave(room.code)
-        target.emit('room:error', { message: 'You were kicked' })
+        broadcastChat(room, target.name, target.role ?? null, 'was kicked', true)
+      }
+      const socketToKick = io.sockets.sockets.get(socketId)
+      if (socketToKick) {
+        socketToKick.leave(room.code)
+        socketToKick.emit('room:error', { message: 'You were kicked' })
       }
       broadcastRoomDirect(room.code)
     } catch (err) {
@@ -250,6 +289,17 @@ io.on('connection', (socket) => {
     const room = findRoomBySocket(socket.id)
     if (!room) return
     socket.emit('room:history', toPublicState(room, socket.id, true))
+    socket.emit('chat:history', room.chat)
+  })
+
+  socket.on('chat:send', ({ message }) => {
+    const room = findRoomBySocket(socket.id)
+    if (!room) return
+    const player = room.players.get(socket.id)
+    if (!player) return
+    const text = message.trim().slice(0, 300)
+    if (!text) return
+    broadcastChat(room, player.name, player.role ?? null, text)
   })
 
   socket.on('disconnect', () => {
@@ -260,6 +310,7 @@ io.on('connection', (socket) => {
       name: player.name,
       role: player.role,
     })
+    broadcastChat(room, player.name, player.role ?? null, 'left the room', true)
     broadcastRoomDirect(room.code)
 
     if (room.phase === 'playing' && player.role) {

@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   defaultConfig,
   stageLabel,
   type SimConfig,
   type StageId,
 } from '../engine'
+import type { ChatMessage } from '../net/protocol'
 import { getSocket } from '../net/socket'
 import { useRoom } from '../net/useRoom'
 import {
@@ -13,6 +14,8 @@ import {
   saveRun,
   type SavedRun,
 } from '../persistence'
+import { Charts } from './Charts'
+import { FlowDiagram } from './FlowDiagram'
 import { HostConsole } from './HostConsole'
 import type { ScenarioForm } from './labels'
 import { SaveExportBar } from './RunLibrary'
@@ -23,6 +26,92 @@ const DebriefScreen = lazy(() =>
 )
 
 type Scenario = ReturnType<typeof scenarioFromForm>
+
+interface JoinRequest {
+  code: string
+  name: string
+  role?: StageId
+}
+
+/** Parse `#join=CODE[&name=X][&role=Y]` from the URL hash. */
+function parseJoinHash(): JoinRequest | null {
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash
+  if (!hash.startsWith('#join=')) return null
+  const [codePart, ...rest] = hash.slice('#join='.length).split('&')
+  const params = new URLSearchParams(rest.join('&'))
+  const code = (codePart ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+  if (!code) return null
+  const name = params.get('name') ?? ''
+  const role = params.get('role') ?? ''
+  return { code, name, role: role ? (role as StageId) : undefined }
+}
+
+/** One-shot join requested via a shared link; survives hook remounts. */
+let pendingJoin: JoinRequest | null = parseJoinHash()
+
+function ChatPanel({
+  chat,
+  onSend,
+}: {
+  chat: ChatMessage[]
+  onSend: (text: string) => void
+}) {
+  const [draft, setDraft] = useState('')
+  const logRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const el = logRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [chat.length])
+
+  return (
+    <section className="room-chat" data-testid="room-chat">
+      <h3>Room chat</h3>
+      <div className="chat-log" ref={logRef} aria-live="polite">
+        {chat.length === 0 && (
+          <p className="metrics-sub">No messages yet.</p>
+        )}
+        {chat.map((m) => (
+          <p key={m.id} className={`chat-msg${m.system ? ' system' : ''}`}>
+            <span className="chat-who">
+              {m.system
+                ? 'System'
+                : m.role
+                  ? `${m.name} (${stageLabel(m.role)})`
+                  : m.name}
+            </span>
+            <span className="chat-text">{m.message}</span>
+          </p>
+        ))}
+      </div>
+      <form
+        className="chat-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!draft.trim()) return
+          onSend(draft.trim())
+          setDraft('')
+        }}
+      >
+        <input
+          type="text"
+          maxLength={300}
+          placeholder="Message the room…"
+          aria-label="Chat message"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button type="submit" className="primary">
+          Send
+        </button>
+      </form>
+    </section>
+  )
+}
 
 export function OnlinePanel({
   form,
@@ -47,6 +136,18 @@ export function OnlinePanel({
   const you = yourRole && view ? view.stages[yourRole] : null
   const socketId = getSocket().id ?? null
   const isHost = !!state && state.hostId === socketId
+
+  // Auto-join once when a share link with `#join=` is present.
+  useEffect(() => {
+    if (!room.connected || state) return
+    const req = pendingJoin
+    if (!req?.code) return
+    pendingJoin = null
+    if (req.name) setName(req.name)
+    setJoinCode(req.code)
+    room.joinRoom(req.code, req.name || name, req.role)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.connected, state])
 
   const resolvedConfig = (): SimConfig => {
     const server = state?.config ?? {}
@@ -86,6 +187,32 @@ export function OnlinePanel({
       history: view.history,
       metrics: view.metrics,
     }
+  }
+
+  const inviteUrl = (role?: StageId): string => {
+    if (!state) return ''
+    const base = `${window.location.origin}${window.location.pathname}`
+    return role
+      ? `${base}#join=${state.code}&role=${role}`
+      : `${base}#join=${state.code}`
+  }
+
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+  }
+
+  const leaveRoom = () => {
+    room.leave()
+    onBack()
   }
 
   if (!state) {
@@ -150,6 +277,15 @@ export function OnlinePanel({
         <p className="lede">
           Share code <strong>{state.code}</strong> with others.
         </p>
+        <div className="setup-actions">
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => void copyText(inviteUrl())}
+          >
+            Copy invite link
+          </button>
+        </div>
         <ul className="seat-list">
           {state.humanRoles.map((role) => (
             <li key={role}>
@@ -167,6 +303,13 @@ export function OnlinePanel({
                   Claim
                 </button>
               )}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => void copyText(inviteUrl(role))}
+              >
+                Link
+              </button>
             </li>
           ))}
         </ul>
@@ -190,8 +333,10 @@ export function OnlinePanel({
           onStart={room.startGame}
         />
 
+        <ChatPanel chat={room.chat} onSend={room.sendChat} />
+
         <div className="setup-actions">
-          <button type="button" className="ghost" onClick={onBack}>
+          <button type="button" className="ghost" onClick={leaveRoom}>
             Leave
           </button>
         </div>
@@ -202,6 +347,7 @@ export function OnlinePanel({
   const waiting = state.waitingOn.length > 0
   const alreadySubmitted =
     yourRole != null && !state.waitingOn.includes(yourRole)
+  const spectator = yourRole == null
 
   return (
     <div className="game online-game">
@@ -214,7 +360,13 @@ export function OnlinePanel({
           </p>
           <p className="role-line">
             You are{' '}
-            <strong>{yourRole ? stageLabel(yourRole) : 'unassigned'}</strong>
+            <strong>
+              {yourRole
+                ? stageLabel(yourRole)
+                : spectator
+                  ? 'spectator'
+                  : 'unassigned'}
+            </strong>
             {waiting && (
               <> · waiting on {state.waitingOn.map(stageLabel).join(', ')}</>
             )}
@@ -324,6 +476,16 @@ export function OnlinePanel({
         </div>
       )}
 
+      {spectator && view && state.phase === 'playing' && (
+        <>
+          <p className="metrics-sub">
+            Watching as a spectator — full read-only view, no seat needed.
+          </p>
+          <FlowDiagram view={view} />
+          <Charts history={view.history} metrics={view.metrics} />
+        </>
+      )}
+
       {view && state.phase === 'finished' && (
         <>
           <SaveExportBar
@@ -350,7 +512,9 @@ export function OnlinePanel({
         </>
       )}
 
-      <button type="button" className="ghost" onClick={onBack}>
+      <ChatPanel chat={room.chat} onSend={room.sendChat} />
+
+      <button type="button" className="ghost" onClick={leaveRoom}>
         Leave room
       </button>
     </div>

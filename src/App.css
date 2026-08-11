@@ -959,6 +959,75 @@ button:disabled {
   color: var(--ink);
 }
 
+/* Room chat */
+.room-chat {
+  margin: 1rem 0;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.room-chat h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.chat-log {
+  max-height: 10rem;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.6rem;
+}
+
+.chat-msg {
+  margin: 0;
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.chat-who {
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.chat-text {
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.chat-msg.system .chat-who {
+  color: var(--accent-strong);
+  font-style: italic;
+  font-weight: 500;
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.chat-form input {
+  flex: 1;
+  font: inherit;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.chat-form button {
+  padding: 0.55rem 1rem;
+}
+
 /* Flow diagram */
 .flow-diagram {
   margin-bottom: 1rem;

@@ -12,6 +12,15 @@ export interface RoomPlayer {
   submitted: boolean
 }
 
+export interface ChatMessage {
+  id: string
+  name: string
+  role: StageId | null
+  message: string
+  system: boolean
+  ts: number
+}
+
 export interface RoomPublicState {
   code: string
   phase: RoomPhase
@@ -57,6 +66,7 @@ export type ClientToServerEvents = {
   'order:submit': (payload: { order: number; expedite?: boolean }) => void
   /** Request full state incl. history after a version gap or on (re)join. */
   'room:getHistory': () => void
+  'chat:send': (payload: { message: string }) => void
 }
 
 export type ServerToClientEvents = {
@@ -69,6 +79,10 @@ export type ServerToClientEvents = {
   'player:left': (payload: { name: string; role: StageId | null }) => void
   /** Full state (with history) in response to room:getHistory. */
   'room:history': (payload: RoomPublicState) => void
+  /** Full chat log; sent on (re)join. */
+  'chat:history': (payload: ChatMessage[]) => void
+  /** One new chat message (player or system). */
+  'chat:message': (payload: ChatMessage) => void
 }
 
 export function normalizeRoomCode(code: string): string {

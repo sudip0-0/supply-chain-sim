@@ -15,6 +15,7 @@ import {
 import {
   normalizeRoomCode,
   ROOM_CODE_ALPHABET,
+  type ChatMessage,
   type RoomPhase,
   type RoomPlayer,
   type RoomPublicState,
@@ -46,12 +47,18 @@ export interface Room {
   emptySince: number | null
   /** Increments each time the sim advances; lets clients cache history. */
   historyVersion: number
+  /** Rolling in-room chat log (capped). */
+  chat: ChatMessage[]
+  /** Set once when the finished state has been announced in chat. */
+  finishAnnounced: boolean
 }
 
 /** Rooms with no connected players are swept after this long. */
 export const EMPTY_ROOM_TTL_MS = 10 * 60_000
 /** Upper bound on rooms created by one socket (anti-spam). */
 export const MAX_ROOMS_PER_SOCKET = 5
+/** Chat log is capped to this many messages. */
+export const MAX_CHAT_MESSAGES = 100
 
 const rooms = new Map<string, Room>()
 const socketToRoom = new Map<string, string>()
@@ -185,6 +192,8 @@ export function createRoom(
     timerHandle: null,
     emptySince: null,
     historyVersion: 0,
+    chat: [],
+    finishAnnounced: false,
   }
 
   room.players.set(hostSocketId, {
@@ -200,6 +209,29 @@ export function createRoom(
   return room
 }
 
+/** Append a message to the room chat log (capped), returning it. */
+export function pushChat(
+  room: Room,
+  name: string,
+  role: StageId | null,
+  message: string,
+  system = false,
+): ChatMessage {
+  const msg: ChatMessage = {
+    id: `${room.historyVersion}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    name: system ? 'System' : name.trim() || 'Player',
+    role,
+    message,
+    system,
+    ts: Date.now(),
+  }
+  room.chat.push(msg)
+  if (room.chat.length > MAX_CHAT_MESSAGES) {
+    room.chat = room.chat.slice(-MAX_CHAT_MESSAGES)
+  }
+  return msg
+}
+
 export function joinRoom(
   code: string,
   socketId: string,
@@ -208,6 +240,13 @@ export function joinRoom(
 ): Room {
   const room = getRoom(code)
   if (!room) throw new Error('Room not found')
+
+  // Idempotent join: this socket is already a member (e.g. StrictMode double
+  // effect or an auto-rejoin while still connected).
+  if (room.players.has(socketId)) {
+    refreshEmptySince(room)
+    return room
+  }
 
   const reconnect = [...room.players.values()].find(
     (p) => p.name === name.trim() && !p.connected,
@@ -230,7 +269,22 @@ export function joinRoom(
     return room
   }
 
-  if (room.phase !== 'lobby') throw new Error('Game already started')
+  if (room.phase !== 'lobby') {
+    // Mid-game joins are allowed as spectators (no role).
+    if (requestedRole) {
+      throw new Error('Game already started')
+    }
+    room.players.set(socketId, {
+      socketId,
+      name: name.trim() || 'Spectator',
+      role: null,
+      connected: true,
+      submitted: false,
+    })
+    socketToRoom.set(socketId, room.code)
+    refreshEmptySince(room)
+    return room
+  }
 
   const taken = new Set(
     [...room.players.values()].map((p) => p.role).filter(Boolean),

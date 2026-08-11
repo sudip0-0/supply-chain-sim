@@ -9,6 +9,8 @@
 - ✅ **Sprint 2 (teaching value)**: 3 new policies (SES, min-max s,S, Holt), information-sharing visibility modes, lost-sales model, narrative insight engine, animated run replay tab
 - ✅ **Sprint 3 (multiplayer)**: mid-game spectator mode, in-room chat + system messages, auto-rejoin on reconnect/remount with role restore, shareable `#join=` links with seat links, room-leave wiring, `npm run smoke:features` regression script
 - ✅ **Sprint 4 (UX)**: 4-card mode picker, preset cards with demand sparklines, per-retailer demand preview, drag-to-shape custom demand editor, confirm-End dialog, solo undo/redo, keyboard shortcuts (↑↓/E/Enter/U/R/Esc), live chain-cost meter, backorder + pipeline charts, legend toggling, FlowDiagram node popovers + expedite/overtime badges + player pulse, focus traps + Esc + tablist arrows + aria-live stepper, toast system, PWA (manifest + service worker)
+- ✅ **Sprint 5 (analytics depth)**: compare saved runs (Library selection → head-to-head screen), scorecard PNG export, local best-score leaderboard per scenario, scenario sharing (`#scenario=` links + JSON import/export), wider CSV exports (fill rate, service level, factory utilization)
+- ✅ **Phase 6 hygiene (done)**: README + CI, lint clean, schema versioning for saved runs with migration, socket protocol versioning with stale-client rejection, centralized server error surface, unknown-event logging, e2e extended to 10 checks
 
 ## Current architecture at a glance
 

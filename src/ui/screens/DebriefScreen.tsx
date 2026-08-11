@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { bestScoreKey, loadBest, saveBest } from '../../persistence/bestScore'
 import {
   Area,
   AreaChart,
@@ -45,6 +46,7 @@ import {
 import { handleTablistKeydown } from '../a11y'
 import { formatRatio, formatStat, stageColor } from '../labels'
 import { ReplayPlayer } from '../ReplayPlayer'
+import { exportScorecardPng } from '../scorecardPng'
 
 export type DebriefTab = 'summary' | 'flow' | 'costs' | 'operations' | 'data' | 'replay'
 
@@ -96,6 +98,29 @@ export function DebriefScreen({
     () => generateInsights(analytics, config),
     [analytics, config],
   )
+
+  // Local leaderboard: record the best chain cost per scenario, and show it.
+  const isHumanRun = (config.humanRoles?.length ?? 0) > 0
+  const scenarioKey = useMemo(
+    () => (isHumanRun ? bestScoreKey(config) : null),
+    [config, isHumanRun],
+  )
+  const [best, setBest] = useState(() =>
+    scenarioKey ? loadBest(scenarioKey) : null,
+  )
+  useEffect(() => {
+    if (!isHumanRun || !scenarioKey) return
+    const current = loadBest(scenarioKey)
+    if (current == null || chain.totalCost < current.cost) {
+      const score = {
+        cost: chain.totalCost,
+        grade: benchmark.grade,
+        savedAt: new Date().toISOString(),
+      }
+      saveBest(scenarioKey, score)
+      setBest(score)
+    }
+  }, [isHumanRun, scenarioKey, chain.totalCost, benchmark.grade])
 
   const gradeBlurb =
     benchmark.pctVsBaseStock <= 0
@@ -340,6 +365,17 @@ export function DebriefScreen({
               {formatRatio(metrics.stages.factory?.bullwhipRatio ?? chain.factoryBullwhip)}×
             </strong>
           </div>
+          {best && (
+            <div className="stat">
+              <span className="stat-label">Best for this scenario</span>
+              <strong className="mono">
+                {formatStat(best.cost)}
+                {chain.totalCost <= best.cost && (
+                  <span className="tag"> · your best</span>
+                )}
+              </strong>
+            </div>
+          )}
         </div>
       </div>
 
@@ -920,6 +956,22 @@ export function DebriefScreen({
             </section>
 
             <div className="debrief-exports setup-actions">
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  exportScorecardPng({
+                    title,
+                    grade: benchmark.grade,
+                    chain,
+                    factoryBullwhip:
+                      metrics.stages.factory?.bullwhipRatio ??
+                      chain.factoryBullwhip,
+                  })
+                }
+              >
+                Export PNG
+              </button>
               <button
                 type="button"
                 className="ghost"

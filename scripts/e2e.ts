@@ -244,6 +244,36 @@ async function onboardingSticky(page: Page) {
   console.log('ok: onboarding dismiss sticks')
 }
 
+async function compareSavedRuns(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  // passAroundMobile left a session in progress — end it to reach setup.
+  await page.getByRole('button', { name: 'End' }).click()
+  await page.getByRole('button', { name: 'End run' }).click()
+  await page.getByRole('button', { name: 'Start' }).waitFor()
+
+  // soloSaveLibrary already saved one run; save a second quick one.
+  await page.getByRole('button', { name: /Solo/ }).click()
+  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Finish with this order' }).click()
+  await page.getByTestId('debrief-screen').waitFor({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Save run' }).click()
+  await page.getByRole('button', { name: 'End' }).click()
+  await page.getByRole('button', { name: 'End run' }).click()
+  await page.getByRole('heading', { name: 'Library' }).waitFor()
+
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  const checks = page.locator('.run-list input[type=checkbox]')
+  await checks.nth(0).check()
+  await checks.nth(1).check()
+  await page.getByRole('button', { name: 'Compare selected (2/2)' }).click()
+  await page.getByText('Saved run comparison').waitFor()
+  await page.getByText('Head-to-head').waitFor()
+  await page.getByText('Bullwhip by stage').waitFor()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('heading', { name: 'Library' }).waitFor()
+  console.log('ok: compare saved runs')
+}
+
 async function main() {
   const health = await fetch('http://localhost:3001/health').then((r) => r.json())
   if (!health.ok) throw new Error('server health failed')
@@ -257,6 +287,7 @@ async function main() {
   await soloSaveLibrary(page)
   await capacityStressFinite(page)
   await passAroundMobile(page)
+  await compareSavedRuns(page)
   await browser.close()
 
   await onlineTwoBrowsers()

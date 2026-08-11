@@ -22,6 +22,7 @@ import {
   saveRun,
   type SavedRun,
 } from '../persistence'
+import { CompareSavedScreen } from './screens/CompareSavedScreen'
 import { OnlineScreen } from './screens/OnlineScreen'
 import { PlayScreen } from './screens/PlayScreen'
 import { SetupScreen } from './screens/SetupScreen'
@@ -32,6 +33,7 @@ import { useToast } from './useToast'
 import {
   DEFAULT_FORM,
   scenarioFromForm,
+  scenarioFromHash,
   type AppMode,
 } from './scenario'
 import { SCENARIO_PRESETS } from '../engine'
@@ -122,6 +124,9 @@ export function Game() {
   >({})
   const [showOnline, setShowOnline] = useState(false)
   const [reviewedRun, setReviewedRun] = useState<SavedRun | null>(null)
+  const [compareSaved, setCompareSaved] = useState<
+    [SavedRun, SavedRun] | null
+  >(null)
   const [tourOpen, setTourOpen] = useState(false)
   const [libraryRefreshKey, setLibraryRefreshKey] = useState(0)
   const [mcProgress, setMcProgress] = useState<{
@@ -139,6 +144,9 @@ export function Game() {
 
   useEffect(() => {
     if (shouldShowOnboarding()) setTourOpen(true)
+    // Share-link support: `#scenario=<base64url>` pre-fills the setup form.
+    const shared = scenarioFromHash(window.location.hash)
+    if (shared) setForm(shared)
   }, [])
 
   const view = useMemo(() => (sim ? getView(sim) : null), [sim])
@@ -200,6 +208,7 @@ export function Game() {
     setPendingExpedite({})
     setShowOnline(false)
     setReviewedRun(null)
+    setCompareSaved(null)
     setOrderInput(String(form.baseDemand))
     setExpedite(false)
   }
@@ -270,6 +279,11 @@ export function Game() {
     setReviewedRun(run)
   }
 
+  const handleCompareSaved = (runs: [SavedRun, SavedRun]) => {
+    clearActiveRun()
+    setCompareSaved(runs)
+  }
+
   const buildFinishedSavedRun = (): Omit<SavedRun, 'id' | 'savedAt'> | null => {
     if (!sim || !view) return null
     const role = view.humanRoles[0]
@@ -312,7 +326,7 @@ export function Game() {
   }
 
   const inSetup =
-    !sim && !compareRuns && !monteCarlo && !showOnline && !reviewedRun
+    !sim && !compareRuns && !monteCarlo && !showOnline && !reviewedRun && !compareSaved
 
   if (inSetup) {
     return (
@@ -333,6 +347,7 @@ export function Game() {
         onOpenLibraryRun={openLibraryRun}
         libraryRefreshKey={libraryRefreshKey}
         applyPreset={(cfg) => setForm(applyPresetToForm(form, cfg))}
+        onCompareSaved={handleCompareSaved}
       />
     )
   }
@@ -343,6 +358,19 @@ export function Game() {
         form={form}
         getScenario={() => scenarioFromForm(form, 'online')}
         onBack={() => setShowOnline(false)}
+      />
+    )
+  }
+
+  if (compareSaved) {
+    return (
+      <CompareSavedScreen
+        runs={compareSaved}
+        onBack={reset}
+        onOpenRun={(run) => {
+          setCompareSaved(null)
+          setReviewedRun(run)
+        }}
       />
     )
   }

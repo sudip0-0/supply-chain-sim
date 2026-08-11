@@ -5,6 +5,8 @@ import type {
   ServerToClientEvents,
 } from '../../src/net/protocol.ts'
 import type { StageId } from '../../src/engine/index.ts'
+import { PROTOCOL_VERSION } from '../../src/net/protocol.ts'
+import { toUserMessage } from './errors.ts'
 import {
   claimRole,
   createRoom,
@@ -95,9 +97,28 @@ setTimerExpiredHandler((room) => {
   emitTimer(room)
 })
 
+// Log-and-ignore: warn on unknown events so protocol drift is visible.
+const KNOWN_EVENTS = new Set<string>([
+  'room:create', 'room:join', 'room:claimRole', 'room:start',
+  'room:updateConfig', 'room:kick', 'room:reassign', 'room:forceAdvance',
+  'room:setTimer', 'room:pause', 'room:resume', 'order:submit',
+  'room:getHistory', 'chat:send', 'disconnect',
+])
+
 io.on('connection', (socket) => {
-  socket.on('room:create', ({ name, config, humanRoles }) => {
+  socket.onAny((event, ..._args) => {
+    if (!KNOWN_EVENTS.has(event)) {
+      console.warn(`[socket:${socket.id}] unknown event: ${event}`)
+    }
+  })
+
+  socket.on('room:create', ({ name, config, humanRoles, protocolVersion }) => {
     try {
+      if (protocolVersion != null && protocolVersion < PROTOCOL_VERSION) {
+        throw new Error(
+          `Client is out of date (protocol ${protocolVersion} < ${PROTOCOL_VERSION}) — refresh the page`,
+        )
+      }
       const room = createRoom(socket.id, name, config, humanRoles)
       socket.join(room.code)
       socket.emit('room:created', { code: room.code })
@@ -105,7 +126,7 @@ io.on('connection', (socket) => {
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Create failed',
+        message: toUserMessage(err, 'Could not create the room.'),
       })
     }
   })
@@ -122,7 +143,7 @@ io.on('connection', (socket) => {
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Join failed',
+        message: toUserMessage(err, 'Could not join the room.'),
       })
     }
   })
@@ -135,7 +156,7 @@ io.on('connection', (socket) => {
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Claim failed',
+        message: toUserMessage(err, 'Could not claim that seat.'),
       })
     }
   })
@@ -156,7 +177,7 @@ io.on('connection', (socket) => {
       emitTimer(room)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Start failed',
+        message: toUserMessage(err, 'Could not start the game.'),
       })
     }
   })
@@ -169,7 +190,7 @@ io.on('connection', (socket) => {
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Update failed',
+        message: toUserMessage(err, 'Could not update the settings.'),
       })
     }
   })
@@ -191,7 +212,7 @@ io.on('connection', (socket) => {
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Kick failed',
+        message: toUserMessage(err, 'Could not kick that player.'),
       })
     }
   })
@@ -204,7 +225,7 @@ io.on('connection', (socket) => {
       broadcastRoomDirect(room.code)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Reassign failed',
+        message: toUserMessage(err, 'Could not reassign the seat.'),
       })
     }
   })
@@ -219,7 +240,7 @@ io.on('connection', (socket) => {
       emitTimer(room)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Advance failed',
+        message: toUserMessage(err, 'Could not advance the week.'),
       })
     }
   })
@@ -233,7 +254,7 @@ io.on('connection', (socket) => {
       emitTimer(room)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Timer failed',
+        message: toUserMessage(err, 'Could not set the timer.'),
       })
     }
   })
@@ -247,7 +268,7 @@ io.on('connection', (socket) => {
       emitTimer(room)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Pause failed',
+        message: toUserMessage(err, 'Could not pause the game.'),
       })
     }
   })
@@ -261,7 +282,7 @@ io.on('connection', (socket) => {
       emitTimer(room)
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Resume failed',
+        message: toUserMessage(err, 'Could not resume the game.'),
       })
     }
   })
@@ -280,7 +301,7 @@ io.on('connection', (socket) => {
       }
     } catch (err) {
       socket.emit('room:error', {
-        message: err instanceof Error ? err.message : 'Submit failed',
+        message: toUserMessage(err, 'Could not submit the order.'),
       })
     }
   })

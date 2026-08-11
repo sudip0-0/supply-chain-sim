@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SimConfig, StageId, WeekSnapshot } from '../engine'
 import type { ChatMessage, RoomPublicState } from './protocol'
 import { connectSocket, disconnectSocket, getSocket } from './socket'
+import { PROTOCOL_VERSION } from './protocol'
 
 /**
  * Last room this client created/joined, kept across hook remounts so a
@@ -168,7 +169,12 @@ export function useRoom() {
     (name: string, config: Partial<SimConfig>, humanRoles: StageId[]) => {
       setError(null)
       lastJoin = { code: '', name }
-      getSocket().emit('room:create', { name, config, humanRoles })
+      getSocket().emit('room:create', {
+        name,
+        config,
+        humanRoles,
+        protocolVersion: PROTOCOL_VERSION,
+      })
     },
     [],
   )

@@ -1,8 +1,10 @@
 # Supply Chain Sim
 
 The beer game, rebuilt for the browser: solo play, hot-seat multiplayer on one
-device, online rooms over Socket.IO, policy comparison with Monte Carlo, and a
-rich debrief with bullwhip analytics and letter-grade benchmarks.
+device, online rooms over Socket.IO with chat and spectator mode, policy
+comparison with Monte Carlo, saved-run comparisons, animated replays, and a
+rich debrief with bullwhip analytics, narrative insights, letter-grade
+benchmarks, and local best-score leaderboards.
 
 ## Quick start
 
@@ -25,6 +27,7 @@ Then open http://localhost:5173.
 | `npm run test:all` | Everything |
 | `npm run smoke` | Headless solo-run smoke (tsx) |
 | `npm run smoke:online` | Two-client Socket.IO smoke against :3001 |
+| `npm run smoke:features` | Chat + spectator + reconnect check against :3001 |
 | `npm run e2e` | Playwright e2e against `npm run dev:all` |
 
 ## Architecture
@@ -80,6 +83,15 @@ src/persistence/   localStorage run library + CSV/JSON exporters
   `historyVersion`. Keep it that way — payloads grow every week.
 - Abandoned rooms are swept 10 minutes after the last player disconnects
   (`sweepRooms`, 60s interval). One socket may hold up to 5 rooms.
+- Mid-game joins are allowed as **spectators** (no role); role requests are
+  rejected once the game starts.
+- Chat lives in `room.chat` (capped at 100), delivered via `chat:history` on
+  join and `chat:message` incrementally; system messages cover join/leave/kick/
+  start/finish.
+- Clients send `protocolVersion` on `room:create`; stale clients are rejected
+  with a friendly refresh hint. Unknown socket events are logged, not fatal.
+- Server errors pass through `server/src/errors.ts` so raw stack traces never
+  reach the client.
 - Rooms live in memory only; there is no persistence across server restarts.
 
 ## Testing tips
@@ -88,3 +100,7 @@ src/persistence/   localStorage run library + CSV/JSON exporters
   `__resetRoomsForTest()` in `afterEach`.
 - The e2e script drives a real browser against `dev:all` — run it after
   changing the socket protocol.
+- Saved runs in localStorage carry `schemaVersion`; migration happens in
+  `runStore.readAll`, newer-schema runs are skipped rather than crashing.
+- Scenario links (`#scenario=` base64url) and saved-run JSON both pass through
+  `sanitizeScenarioForm` before touching state.

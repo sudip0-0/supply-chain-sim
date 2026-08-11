@@ -16,7 +16,7 @@ beforeEach(() => {
 
 describe('RunLibrary', () => {
   it('renders empty state', () => {
-    render(<RunLibrary onOpen={() => undefined} />)
+    render(<RunLibrary onOpen={() => undefined} onCompare={() => undefined} />)
     expect(screen.getByText(/No saved runs yet/i)).toBeTruthy()
   })
 
@@ -28,7 +28,7 @@ describe('RunLibrary', () => {
       history: [],
       metrics: { totalCost: 42 } as never,
     })
-    render(<RunLibrary onOpen={() => undefined} />)
+    render(<RunLibrary onOpen={() => undefined} onCompare={() => undefined} />)
     expect(screen.getByText('Solo demo')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy()
   })

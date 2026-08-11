@@ -1,5 +1,9 @@
 import type { SavedRun } from './types'
-import { MAX_SAVED_RUNS, RUN_STORE_KEY } from './types'
+import {
+  MAX_SAVED_RUNS,
+  RUN_SCHEMA_VERSION,
+  RUN_STORE_KEY,
+} from './types'
 
 function storage(): Storage | null {
   try {
@@ -10,6 +14,16 @@ function storage(): Storage | null {
   }
 }
 
+/**
+ * Migrate a stored run to the current schema. Version 1 is the baseline;
+ * future migrations chain here (e.g. v1 → v2 adds a field).
+ */
+function migrateRun(run: SavedRun): SavedRun | null {
+  if (run.schemaVersion == null) run.schemaVersion = 1
+  if (run.schemaVersion > RUN_SCHEMA_VERSION) return null // too new — skip
+  return run
+}
+
 function readAll(): SavedRun[] {
   const store = storage()
   if (!store) return []
@@ -17,7 +31,10 @@ function readAll(): SavedRun[] {
     const raw = store.getItem(RUN_STORE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw) as SavedRun[]
-    return Array.isArray(parsed) ? parsed : []
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map(migrateRun)
+      .filter((r): r is SavedRun => r != null)
   } catch {
     return []
   }
@@ -56,6 +73,7 @@ export function saveRun(
     history: input.history,
     metrics: input.metrics,
     notes: input.notes,
+    schemaVersion: RUN_SCHEMA_VERSION,
   }
 
   const existing = readAll().filter((r) => r.id !== run.id)

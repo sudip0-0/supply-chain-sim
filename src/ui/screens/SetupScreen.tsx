@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { POLICIES, SCENARIO_PRESETS, createRetailerDemands, type PolicyKind } from '../../engine'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { POLICY_LABELS, type ScenarioForm } from '../labels'
@@ -6,8 +7,11 @@ import { resetOnboarding } from '../onboarding'
 import { handleTablistKeydown } from '../a11y'
 import { RunLibrary } from '../RunLibrary'
 import { type AppMode } from '../scenario'
+import { sanitizeScenarioForm, scenarioToHash } from '../scenario'
 import { ScenarioFields } from '../setup/ScenarioFields'
 import { DemandSparkline } from '../DemandSparkline'
+import { useToast } from '../useToast'
+import { downloadText } from '../../persistence/exportCsv'
 import type { SavedRun } from '../../persistence'
 
 const MODE_CARDS: {
@@ -78,6 +82,7 @@ interface SetupScreenProps {
   onCompare: () => void
   onEnterOnline: () => void
   onOpenLibraryRun: (run: SavedRun) => void
+  onCompareSaved: (runs: [SavedRun, SavedRun]) => void
   libraryRefreshKey: number
   applyPreset: (presetConfig: (typeof SCENARIO_PRESETS)[number]['config']) => void
 }
@@ -97,9 +102,46 @@ export function SetupScreen({
   onCompare,
   onEnterOnline,
   onOpenLibraryRun,
+  onCompareSaved,
   libraryRefreshKey,
   applyPreset,
 }: SetupScreenProps) {
+  const toast = useToast()
+  const fileRef = useRef<HTMLInputElement | null>(null)
+
+  const shareScenario = async () => {
+    const url = `${window.location.origin}${window.location.pathname}#scenario=${scenarioToHash(form)}`
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.push('Scenario link copied', 'success')
+    } catch {
+      toast.push('Could not copy — select the URL manually', 'error')
+    }
+  }
+
+  const exportScenario = () => {
+    downloadText(
+      'scenario.json',
+      JSON.stringify(form, null, 2),
+      'application/json;charset=utf-8',
+    )
+    toast.push('Scenario exported', 'success')
+  }
+
+  const importScenario = (file: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const parsed = sanitizeScenarioForm(JSON.parse(String(reader.result)))
+        if (!parsed) throw new Error('invalid')
+        setForm(parsed)
+        toast.push('Scenario imported', 'success')
+      } catch {
+        toast.push('Import failed — not a valid scenario file', 'error')
+      }
+    }
+    reader.readAsText(file)
+  }
   return (
     <div className="setup">
       <OnboardingTour open={tourOpen} onClose={() => setTourOpen(false)} />
@@ -121,6 +163,29 @@ export function SetupScreen({
           Replay tour
         </button>
       </p>
+
+      <div className="setup-actions scenario-tools">
+        <button type="button" className="ghost" onClick={shareScenario}>
+          Share scenario
+        </button>
+        <button type="button" className="ghost" onClick={exportScenario}>
+          Export JSON
+        </button>
+        <button type="button" className="ghost" onClick={() => fileRef.current?.click()}>
+          Import JSON
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) importScenario(file)
+            e.target.value = ''
+          }}
+        />
+      </div>
 
       <div className="preset-row">
         {SCENARIO_PRESETS.map((preset) => (
@@ -217,7 +282,11 @@ export function SetupScreen({
         )}
       </div>
 
-      <RunLibrary onOpen={onOpenLibraryRun} refreshKey={libraryRefreshKey} />
+      <RunLibrary
+        onOpen={onOpenLibraryRun}
+        onCompare={onCompareSaved}
+        refreshKey={libraryRefreshKey}
+      />
     </div>
   )
 }

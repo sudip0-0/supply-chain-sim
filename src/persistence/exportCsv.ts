@@ -67,17 +67,27 @@ export function historyToWideCsv(history: WeekSnapshot[]): string {
     'shipped',
     'expedited',
     'lostUnits',
+    'fillRate',
+    'serviceLevel',
   ] as const
   const header = [
     'week',
     'customerDemand',
+    'factoryUtilization',
     ...stageIds.flatMap((id) => fields.map((f) => `${id}_${f}`)),
   ]
   const lines = [header.join(',')]
   for (const week of history) {
-    const row: (string | number)[] = [week.week, week.customerDemand]
+    const row: (string | number)[] = [
+      week.week,
+      week.customerDemand,
+      week.factoryCapacity != null && week.factoryCapacity > 0
+        ? Math.min(1.5, week.factoryProduced / week.factoryCapacity).toFixed(3)
+        : '',
+    ]
     for (const id of stageIds) {
       const s = week.stages[id]
+      const demand = s?.lastDemand ?? 0
       row.push(
         s?.inventory ?? 0,
         s?.backorder ?? 0,
@@ -85,6 +95,8 @@ export function historyToWideCsv(history: WeekSnapshot[]): string {
         s?.shipped ?? 0,
         s?.expedited ? 1 : 0,
         s?.lostUnits ?? 0,
+        demand > 0 ? Math.min(1, (s?.shipped ?? 0) / demand).toFixed(3) : 1,
+        (s?.backorder ?? 0) === 0 ? 1 : 0,
       )
     }
     lines.push(row.map(escapeCsv).join(','))

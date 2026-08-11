@@ -9,7 +9,7 @@ import {
   saveRun,
 } from './runStore'
 import type { SavedRun } from './types'
-import { MAX_SAVED_RUNS } from './types'
+import { MAX_SAVED_RUNS, RUN_SCHEMA_VERSION, RUN_STORE_KEY } from './types'
 import type { SimConfig, SimMetrics, WeekSnapshot } from '../engine'
 
 const memory = new Map<string, string>()
@@ -108,6 +108,29 @@ describe('runStore', () => {
     const saved = saveRun(fakeRun('X', '2026-01-01T00:00:00.000Z'))!
     expect(deleteRun(saved.id)).toBe(true)
     expect(getRun(saved.id)).toBeNull()
+  })
+
+  it('stamps new runs with the current schema version', () => {
+    const saved = saveRun(fakeRun('v', '2026-01-01T00:00:00.000Z'))!
+    expect(saved.schemaVersion).toBe(RUN_SCHEMA_VERSION)
+  })
+
+  it('migrates legacy runs without a schema version', () => {
+    const legacy = saveRun(fakeRun('legacy', '2026-01-01T00:00:00.000Z'))!
+    delete legacy.schemaVersion
+    memory.set(RUN_STORE_KEY, JSON.stringify([legacy]))
+
+    const list = listRuns()
+    expect(list).toHaveLength(1)
+    expect(list[0]!.schemaVersion).toBe(1)
+  })
+
+  it('skips runs from a newer schema instead of crashing the library', () => {
+    const future = saveRun(fakeRun('future', '2026-01-01T00:00:00.000Z'))!
+    future.schemaVersion = RUN_SCHEMA_VERSION + 1
+    memory.set(RUN_STORE_KEY, JSON.stringify([future]))
+
+    expect(listRuns()).toEqual([])
   })
 })
 

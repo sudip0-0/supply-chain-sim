@@ -2,6 +2,9 @@ import type { SimConfig, SimView, StageId } from '../engine'
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+/** Bump on breaking protocol changes; older clients are rejected with a hint. */
+export const PROTOCOL_VERSION = 1
+
 export type RoomPhase = 'lobby' | 'playing' | 'finished'
 
 export interface RoomPlayer {
@@ -48,6 +51,7 @@ export type ClientToServerEvents = {
     name: string
     config: Partial<SimConfig>
     humanRoles: StageId[]
+    protocolVersion?: number
   }) => void
   'room:join': (payload: {
     code: string

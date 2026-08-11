@@ -46,6 +46,12 @@ function formFromConfig(
         : String(config.factoryCapacity),
     allocationRule: config.allocationRule ?? base.allocationRule,
     teachingMode: config.teachingMode ?? base.teachingMode,
+    visibility: config.visibility ?? base.visibility,
+    stockoutModel: config.stockoutModel ?? base.stockoutModel,
+    lostSalesFraction:
+      config.lostSalesFraction ?? base.lostSalesFraction,
+    smoothingAlpha: config.smoothingAlpha ?? base.smoothingAlpha,
+    batchSize: config.batchSize ?? base.batchSize,
     turnTimerSeconds: config.turnTimerSeconds ?? base.turnTimerSeconds,
     maWindow: config.maWindow ?? base.maWindow,
     stagePolicies: config.policies ?? base.stagePolicies,

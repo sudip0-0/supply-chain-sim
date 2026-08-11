@@ -22,6 +22,7 @@ import {
 import {
   analyzeRun,
   buildWeeklySeries,
+  generateInsights,
   stageLabel,
   type SimConfig,
   type SimMetrics,
@@ -42,8 +43,9 @@ import {
   gridProps,
 } from '../chartTheme'
 import { formatRatio, formatStat, stageColor } from '../labels'
+import { ReplayPlayer } from '../ReplayPlayer'
 
-export type DebriefTab = 'summary' | 'flow' | 'costs' | 'operations' | 'data'
+export type DebriefTab = 'summary' | 'flow' | 'costs' | 'operations' | 'data' | 'replay'
 
 const TABS: { id: DebriefTab; label: string }[] = [
   { id: 'summary', label: 'Summary' },
@@ -51,6 +53,7 @@ const TABS: { id: DebriefTab; label: string }[] = [
   { id: 'costs', label: 'Costs' },
   { id: 'operations', label: 'Operations' },
   { id: 'data', label: 'Data' },
+  { id: 'replay', label: 'Replay' },
 ]
 
 const BUCKETS = [
@@ -88,6 +91,10 @@ export function DebriefScreen({
   )
   const { weekly, stages, chain, benchmark } = analytics
   const stageIds = useMemo(() => Object.keys(stages), [stages])
+  const insights = useMemo(
+    () => generateInsights(analytics, config),
+    [analytics, config],
+  )
 
   const gradeBlurb =
     benchmark.pctVsBaseStock <= 0
@@ -265,6 +272,24 @@ export function DebriefScreen({
 
   const exportBase = title.replace(/\s+/g, '-').toLowerCase()
 
+  const copySummary = async () => {
+    const text = [
+      `${title} — grade ${benchmark.grade} · chain cost ${chain.totalCost.toFixed(0)} · fill rate ${(chain.fillRate * 100).toFixed(0)}%`,
+      '',
+      ...insights.map((i) => `• ${i.title}: ${i.body}`),
+    ].join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+  }
+
   const humanRoles = config.humanRoles?.length
     ? config.humanRoles
     : config.playerRole
@@ -336,6 +361,29 @@ export function DebriefScreen({
       <div className="debrief-panel" data-testid={`debrief-panel-${tab}`}>
         {tab === 'summary' && (
           <>
+            {insights.length > 0 && (
+              <section className="chart-block insights-block">
+                <div className="insights-header">
+                  <h2>What happened</h2>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => void copySummary()}
+                  >
+                    Copy summary
+                  </button>
+                </div>
+                <ul className="insights-list">
+                  {insights.map((insight, i) => (
+                    <li key={i} className={`insight-${insight.severity}`}>
+                      <strong>{insight.title}</strong>
+                      <p>{insight.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <section className="chart-block">
               <h2>Cumulative cost vs AI</h2>
               <ResponsiveContainer width="100%" height={280}>
@@ -910,6 +958,13 @@ export function DebriefScreen({
               {exportActions}
             </div>
           </>
+        )}
+
+        {tab === 'replay' && (
+          <section className="chart-block">
+            <h2>Run replay</h2>
+            <ReplayPlayer config={config} history={history} />
+          </section>
         )}
       </div>
     </div>

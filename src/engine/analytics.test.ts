@@ -7,6 +7,7 @@ import {
   runBenchmark,
 } from './analytics'
 import { runAutoSim } from './compare'
+import { generateInsights } from './insights'
 import { createSim, step } from './sim'
 import type { SimConfig, StageState, WeekSnapshot } from './types'
 import { activeStages } from './stages'
@@ -32,6 +33,7 @@ function baseStage(partial?: Partial<StageState>): StageState {
     capacityShortfall: 0,
     overtimeUnits: 0,
     expedited: false,
+    lostUnits: 0,
     ...partial,
   }
 }
@@ -219,7 +221,7 @@ describe('runBenchmark', () => {
     const a = runBenchmark(state.config, state.history)
     const b = runBenchmark(state.config, state.history)
     expect(a).toEqual(b)
-    expect(a.policies).toHaveLength(3)
+    expect(a.policies).toHaveLength(6)
     expect(a.grade).toMatch(/^[ABCDF]$/)
 
     // Base-stock counterfactual should match a direct runAutoSim with same demands
@@ -259,6 +261,68 @@ describe('analyzeRun', () => {
     expect(computeChainAnalytics(run.history).totalCost).toBe(
       analytics.chain.totalCost,
     )
-    expect(analytics.benchmark.policies).toHaveLength(3)
+    expect(analytics.benchmark.policies).toHaveLength(6)
+  })
+})
+
+describe('generateInsights', () => {
+  it('produces structured, capped insights for a finished run', () => {
+    const partial = {
+      horizon: 30,
+      seed: 3,
+      baseDemand: 4,
+      steppedDemand: 8,
+      stepWeek: 5,
+      demandNoise: 0,
+      retailerCount: 1,
+      policy: 'passThrough' as const,
+    }
+    const run = runAutoSim(partial)
+    const config = createSim({
+      horizon: partial.horizon,
+      seed: partial.seed,
+      baseDemand: partial.baseDemand,
+      steppedDemand: partial.steppedDemand,
+      stepWeek: partial.stepWeek,
+      demandNoise: partial.demandNoise,
+      retailerCount: partial.retailerCount,
+      humanRoles: [],
+      playerRole: null,
+    }).config
+    const analytics = analyzeRun(run.history, config)
+    const insights = generateInsights(analytics, config)
+
+    expect(insights.length).toBeGreaterThan(0)
+    expect(insights.length).toBeLessThanOrEqual(6)
+    for (const insight of insights) {
+      expect(['good', 'warn', 'info']).toContain(insight.severity)
+      expect(insight.title.length).toBeGreaterThan(0)
+      expect(insight.body.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('is deterministic for the same run', () => {
+    const run = runAutoSim({
+      horizon: 15,
+      seed: 9,
+      baseDemand: 4,
+      steppedDemand: 8,
+      stepWeek: 5,
+      retailerCount: 1,
+      policy: 'baseStock',
+    })
+    const config = createSim({
+      horizon: 15,
+      seed: 9,
+      baseDemand: 4,
+      steppedDemand: 8,
+      stepWeek: 5,
+      retailerCount: 1,
+      humanRoles: [],
+      playerRole: null,
+    }).config
+    const a = generateInsights(analyzeRun(run.history, config), config)
+    const b = generateInsights(analyzeRun(run.history, config), config)
+    expect(a).toEqual(b)
   })
 })

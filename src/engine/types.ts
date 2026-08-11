@@ -4,6 +4,9 @@ export const POLICIES = [
   'baseStock',
   'passThrough',
   'movingAverage',
+  'ses',
+  'minMax',
+  'holt',
 ] as const
 
 export type PolicyKind = (typeof POLICIES)[number]
@@ -25,6 +28,14 @@ export const DEMAND_PATTERNS = [
 ] as const
 
 export type DemandPattern = (typeof DEMAND_PATTERNS)[number]
+
+export const VISIBILITY_MODES = ['local', 'retailer', 'full'] as const
+
+export type VisibilityMode = (typeof VISIBILITY_MODES)[number]
+
+export const STOCKOUT_MODELS = ['backorder', 'lostSales'] as const
+
+export type StockoutModel = (typeof STOCKOUT_MODELS)[number]
 
 export interface TransitLot {
   qty: number
@@ -52,6 +63,13 @@ export interface StageState {
   capacityShortfall: number
   overtimeUnits: number
   expedited: boolean
+  /** Units of end-customer demand lost (lost-sales model). */
+  lostUnits: number
+  /** Exponential-smoothing forecast state (ses policy). */
+  sesForecast?: number
+  /** Holt level/trend state (holt policy). */
+  holtLevel?: number
+  holtTrend?: number
 }
 
 export interface WeekSnapshot {
@@ -114,6 +132,20 @@ export interface SimConfig {
   teachingMode: boolean
   /** Optional turn timer in seconds (online host). 0 = off. */
   turnTimerSeconds: number
+  /**
+   * Information sharing: 'local' (each stage sees only its own orders),
+   * 'retailer' (NPCs order from actual customer demand), 'full' (players
+   * also see downstream demand).
+   */
+  visibility: VisibilityMode
+  /** 'backorder' (classic) or 'lostSales' (fraction of unmet demand vanishes). */
+  stockoutModel: StockoutModel
+  /** Fraction of unmet end-customer demand lost when stockoutModel = 'lostSales'. */
+  lostSalesFraction: number
+  /** Smoothing alpha for ses/holt policies. */
+  smoothingAlpha: number
+  /** Order batch for minMax (s,S) policy. */
+  batchSize: number
 }
 
 export interface SimState {
@@ -158,6 +190,9 @@ export interface StageView {
   overtimeUnits: number
   expedited: boolean
   playerName: string | null
+  /** Demand this stage can see (visibility 'full'); null when hidden. */
+  visibleDemand: number | null
+  lostUnits: number
 }
 
 export interface StageMetrics {
@@ -204,6 +239,7 @@ export interface SimView {
   retailerCount: number
   teachingMode: boolean
   overtimeEnabled: boolean
+  visibility: VisibilityMode
 }
 
 export interface RunSummary {

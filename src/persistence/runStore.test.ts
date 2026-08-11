@@ -63,6 +63,7 @@ function fakeRun(label: string, savedAt: string): Omit<SavedRun, 'id'> {
           capacityShortfall: 0,
           overtimeUnits: 0,
           expedited: false,
+          lostUnits: 0,
         },
       },
       factoryProduced: 0,

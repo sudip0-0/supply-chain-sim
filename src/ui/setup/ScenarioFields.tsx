@@ -6,6 +6,8 @@ import {
   POLICIES,
   retailerIds,
   stageLabel,
+  STOCKOUT_MODELS,
+  VISIBILITY_MODES,
   type AllocationRule,
   type DemandPattern,
   type PolicyKind,
@@ -15,6 +17,7 @@ import {
   ALLOCATION_LABELS,
   DEMAND_PATTERN_LABELS,
   POLICY_LABELS,
+  VISIBILITY_LABELS,
   type ScenarioForm,
 } from '../labels'
 import { demandsFromForm, type AppMode } from '../scenario'
@@ -153,6 +156,7 @@ export function ScenarioFields({
     costs: false,
     capacity: false,
     inventory: false,
+    fulfillment: false,
     npc: mode !== 'compare',
     seats: mode === 'session' || mode === 'online',
   })
@@ -486,6 +490,70 @@ export function ScenarioFields({
       </Accordion>
 
       <Accordion
+        title="Information & fulfillment"
+        open={!!open.fulfillment}
+        onToggle={() => toggle('fulfillment')}
+      >
+        <div className="scenario-grid">
+          <label className="field">
+            <span>Information sharing</span>
+            <select
+              disabled={readOnly}
+              value={form.visibility}
+              onChange={(e) =>
+                set('visibility')(e.target.value as ScenarioForm['visibility'])
+              }
+            >
+              {VISIBILITY_MODES.map((v) => (
+                <option key={v} value={v}>
+                  {VISIBILITY_LABELS[v]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Stockout model</span>
+            <select
+              disabled={readOnly}
+              value={form.stockoutModel}
+              onChange={(e) =>
+                set('stockoutModel')(
+                  e.target.value as ScenarioForm['stockoutModel'],
+                )
+              }
+            >
+              {STOCKOUT_MODELS.map((m) => (
+                <option key={m} value={m}>
+                  {m === 'backorder' ? 'Backorder' : 'Lost sales'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {form.stockoutModel === 'lostSales' && (
+            <label className="field">
+              <span>Lost fraction</span>
+              <input
+                type="number"
+                min={0}
+                max={1}
+                step={0.05}
+                disabled={readOnly}
+                value={form.lostSalesFraction}
+                onChange={(e) =>
+                  set('lostSalesFraction')(Number(e.target.value))
+                }
+              />
+            </label>
+          )}
+        </div>
+        <p className="metrics-sub">
+          Sharing lets upstream stages order from real customer demand;
+          lost-sales turns unmet demand into lost customers instead of
+          backorders.
+        </p>
+      </Accordion>
+
+      <Accordion
         title="Costs"
         open={!!open.costs}
         onToggle={() => toggle('costs')}
@@ -679,6 +747,29 @@ export function ScenarioFields({
                 disabled={readOnly}
                 value={form.maWindow}
                 onChange={(e) => set('maWindow')(Number(e.target.value))}
+              />
+            </label>
+            <label className="field">
+              <span>Smoothing α</span>
+              <input
+                type="number"
+                min={0.01}
+                max={1}
+                step={0.05}
+                disabled={readOnly}
+                value={form.smoothingAlpha}
+                onChange={(e) => set('smoothingAlpha')(Number(e.target.value))}
+              />
+            </label>
+            <label className="field">
+              <span>Batch size (s,S)</span>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                disabled={readOnly}
+                value={form.batchSize}
+                onChange={(e) => set('batchSize')(Number(e.target.value))}
               />
             </label>
           </div>

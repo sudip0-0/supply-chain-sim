@@ -65,6 +65,8 @@ export interface StageAnalytics {
   expediteCount: number
   overtimeUnits: number
   capacityShortfall: number
+  /** Units of end-customer demand lost at this stage (lost-sales model). */
+  lostUnits: number
   totalCost: number
   costPerUnitDelivered: number
   costs: CostBuckets
@@ -83,6 +85,8 @@ export interface ChainAnalytics {
   totalDemand: number
   totalDelivered: number
   totalUnmet: number
+  /** Units of end-customer demand lost (lost-sales model). */
+  lostUnits: number
   costPerUnitDelivered: number
   serviceLevel: number
   fillRate: number
@@ -382,6 +386,10 @@ export function computeStageAnalytics(
     const last = history[history.length - 1]?.stages[id]
     const costs = last ? costBuckets(last) : { ...EMPTY_COSTS }
     const totalCost = totalOf(costs)
+    const lostUnits = history.reduce(
+      (sum, snap) => sum + (snap.stages[id]?.lostUnits ?? 0),
+      0,
+    )
 
     result[id] = {
       role: id,
@@ -401,6 +409,7 @@ export function computeStageAnalytics(
       expediteCount,
       overtimeUnits,
       capacityShortfall,
+      lostUnits,
       totalCost,
       costPerUnitDelivered: shipped > 0 ? totalCost / shipped : totalCost,
       costs,
@@ -449,6 +458,15 @@ export function computeChainAnalytics(
 
   const totalUnmet = Math.max(0, totalDemand - totalDelivered)
   const n = weekly.length
+  const lostUnits = history.reduce(
+    (sum, snap) =>
+      sum +
+      Object.values(snap.stages).reduce(
+        (s, stage) => s + (stage.lostUnits ?? 0),
+        0,
+      ),
+    0,
+  )
 
   const retailers = retailerIds(config?.retailerCount ?? 1)
   const unmetByRetailer: Record<string, number> = {}
@@ -487,6 +505,7 @@ export function computeChainAnalytics(
     totalDemand,
     totalDelivered,
     totalUnmet,
+    lostUnits,
     costPerUnitDelivered:
       totalDelivered > 0 ? totalCost / totalDelivered : totalCost,
     serviceLevel: n > 0 ? zeroBackorderWeeks / n : 1,

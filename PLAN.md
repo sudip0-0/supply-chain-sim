@@ -3,6 +3,11 @@
 > Detailed plan generated from a full codebase review (engine, UI, server, persistence, tests, build).
 > Current health: 37 tests passing · oxlint clean (8 warnings) · production build succeeds · no README · unused template assets present.
 
+## Sprint progress
+
+- ✅ **Sprint 1 (foundation)**: room GC + per-socket cap, compact/full broadcast split with `historyVersion`, async cancellable Monte Carlo, memoized hot paths, vendor chunking (main bundle 274→56 KB), README + CI, lint fully clean
+- ✅ **Sprint 2 (teaching value)**: 3 new policies (SES, min-max s,S, Holt), information-sharing visibility modes, lost-sales model, narrative insight engine, animated run replay tab
+
 ## Current architecture at a glance
 
 | Layer | Location | Notes |

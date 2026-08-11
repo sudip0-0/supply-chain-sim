@@ -18,6 +18,7 @@ const CSV_HEADER = [
   'orderingCost',
   'overtimeCost',
   'expediteCost',
+  'lostUnits',
 ].join(',')
 
 function escapeCsv(value: string | number): string {
@@ -45,6 +46,7 @@ export function historyToCsv(history: WeekSnapshot[]): string {
           stage.orderingCost,
           stage.overtimeCost,
           stage.expediteCost,
+          stage.lostUnits,
         ].join(','),
       )
     }
@@ -64,6 +66,7 @@ export function historyToWideCsv(history: WeekSnapshot[]): string {
     'orderPlaced',
     'shipped',
     'expedited',
+    'lostUnits',
   ] as const
   const header = [
     'week',
@@ -81,6 +84,7 @@ export function historyToWideCsv(history: WeekSnapshot[]): string {
         s?.orderPlaced ?? 0,
         s?.shipped ?? 0,
         s?.expedited ? 1 : 0,
+        s?.lostUnits ?? 0,
       )
     }
     lines.push(row.map(escapeCsv).join(','))

@@ -7,11 +7,16 @@ import {
   runAutoSim,
 } from './compare'
 import { createStepDemand, createStochasticDemand } from './demand'
+import { computeChainAnalytics, computeStageAnalytics } from './analytics'
 import { computeMetrics, variance } from './metrics'
 import {
   autoOrder,
+  baseStockOrder,
   computeAutoOrder,
+  holtOrder,
+  minMaxOrder,
   passThroughOrder,
+  sesOrder,
 } from './policies'
 import { createRng } from './rng'
 import { createSim, getView, step } from './sim'
@@ -53,6 +58,7 @@ function baseStage(partial?: Partial<StageState>): StageState {
     capacityShortfall: 0,
     overtimeUnits: 0,
     expedited: false,
+    lostUnits: 0,
     ...partial,
   }
 }
@@ -352,6 +358,125 @@ describe('policies', () => {
       ordersInTransit: [],
     })
     expect(computeAutoOrder(stage, 'movingAverage', 4, 0, 4)).toBe(20)
+  })
+
+  it('ses smooths its forecast across weeks', () => {
+    const stage = baseStage({ lastDemand: 10, sesForecast: undefined })
+    // First week: no prior forecast, so forecast = lastDemand = 10.
+    expect(sesOrder(stage, 4, 2, 0.5)).toBe(
+      baseStockOrder(stage, 10, 4, 2),
+    )
+    // Next week demand drops to 6: forecast = 0.5*6 + 0.5*10 = 8.
+    const s2: StageState = { ...stage, lastDemand: 6 }
+    expect(sesOrder(s2, 4, 2, 0.5)).toBe(baseStockOrder(s2, 8, 4, 2))
+    expect(s2.sesForecast).toBe(8)
+  })
+
+  it('minMax orders batches only below the reorder point', () => {
+    const stocked = baseStage({ lastDemand: 4, inventory: 10, backorder: 0 })
+    // position = 10 + 0 = 10 > s = 4*3+2 = 14 → no order.
+    expect(minMaxOrder(stocked, 2, 2, 12)).toBe(0)
+    const empty = baseStage({
+      lastDemand: 4,
+      inventory: 0,
+      backorder: 0,
+      incomingShipments: [],
+      ordersInTransit: [],
+    })
+    // position 0 ≤ 14 → order up to s + batch = 26.
+    expect(minMaxOrder(empty, 2, 2, 12)).toBe(26)
+  })
+
+  it('holt tracks level and trend', () => {
+    const stage = baseStage({ lastDemand: 4 })
+    // alpha = 1: level = demand, trend = 0 → forecast 4.
+    expect(holtOrder(stage, 2, 2, 1)).toBe(
+      baseStockOrder({ ...stage, holtLevel: 4, holtTrend: 0 }, 4, 2, 2),
+    )
+    // Rising demand 4 → 8: trend = 0.5 * (8 - 4) = 2 at alpha 1.
+    const s2: StageState = { ...stage, lastDemand: 8 }
+    expect(holtOrder(s2, 2, 2, 1)).toBe(
+      baseStockOrder({ ...s2, holtLevel: 8, holtTrend: 2 }, 10, 2, 2),
+    )
+  })
+
+  it('shared demand feeds NPC orders (visibility)', () => {
+    const mk = (visibility: 'local' | 'retailer') =>
+      runAutoSim({
+        horizon: 20,
+        seed: 5,
+        baseDemand: 4,
+        steppedDemand: 8,
+        stepWeek: 5,
+        demandNoise: 0,
+        retailerCount: 1,
+        policy: 'passThrough',
+        visibility,
+      })
+    const local = mk('local')
+    const shared = mk('retailer')
+    const localFactory = local.history.map(
+      (h) => h.stages.factory?.orderPlaced ?? 0,
+    )
+    const sharedFactory = shared.history.map(
+      (h) => h.stages.factory?.orderPlaced ?? 0,
+    )
+    expect(sharedFactory).not.toEqual(localFactory)
+    // With sharing, pass-through at the factory mirrors customer demand exactly.
+    shared.history.forEach((h) => {
+      expect(h.stages.factory?.orderPlaced).toBe(h.customerDemand)
+    })
+  })
+
+  it('lost sales drops a fraction of unmet demand', () => {
+    const mk = (stockoutModel: 'backorder' | 'lostSales') => {
+      let sim = createSim({
+        horizon: 3,
+        baseDemand: 4,
+        steppedDemand: 4,
+        stepWeek: 99,
+        demandNoise: 0,
+        demandRho: 0,
+        initialInventory: 0,
+        retailerCount: 1,
+        playerRole: 'retailer-1',
+        stockoutModel,
+        lostSalesFraction: 0.5,
+      })
+      // Drop the seeded steady-state pipeline so nothing arrives in week 1.
+      sim.stages['retailer-1']!.incomingShipments = []
+      sim.stages['retailer-1']!.ordersInTransit = []
+      sim = step(sim, 0)
+      return sim.stages['retailer-1']!
+    }
+    const backordered = mk('backorder')
+    expect(backordered.backorder).toBe(4)
+    expect(backordered.lostUnits).toBe(0)
+
+    const lost = mk('lostSales')
+    expect(lost.lostUnits).toBe(2)
+    expect(lost.backorder).toBe(2)
+  })
+
+  it('lost units flow into chain analytics', () => {
+    let sim = createSim({
+      horizon: 5,
+      baseDemand: 4,
+      steppedDemand: 4,
+      stepWeek: 99,
+      demandNoise: 0,
+      initialInventory: 0,
+      retailerCount: 1,
+      playerRole: 'retailer-1',
+      stockoutModel: 'lostSales',
+      lostSalesFraction: 0.5,
+    })
+    sim.stages['retailer-1']!.incomingShipments = []
+    sim.stages['retailer-1']!.ordersInTransit = []
+    while (!sim.done) sim = step(sim, 0)
+    const chain = computeChainAnalytics(sim.history, sim.config)
+    expect(chain.lostUnits).toBeGreaterThan(0)
+    expect(computeStageAnalytics(sim.history, sim.config)['retailer-1']?.lostUnits).toBeGreaterThan(0)
   })
 })
 

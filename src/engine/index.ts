@@ -69,6 +69,8 @@ export {
 } from './stages'
 export { aggregate, meanSeries, percentile } from './stats'
 export { getTeachingPrompts } from './teaching'
+export { generateInsights } from './insights'
+export type { Insight } from './insights'
 export type {
   AggregateStats,
   AllocationRule,
@@ -92,3 +94,5 @@ export type {
   WeekSnapshot,
 } from './types'
 export { ALLOCATION_RULES, DEMAND_PATTERNS, POLICIES, ROLES } from './types'
+export { STOCKOUT_MODELS, VISIBILITY_MODES } from './types'
+export type { StockoutModel, VisibilityMode } from './types'

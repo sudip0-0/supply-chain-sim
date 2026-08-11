@@ -205,6 +205,19 @@ export function PlayScreen({
                   <span className="stat-label">Your cost</span>
                   <span className="stat-value">{you.totalCost.toFixed(0)}</span>
                 </div>
+                {view.visibility === 'full' &&
+                  you.visibleDemand != null && (
+                    <div>
+                      <span className="stat-label">Customer demand</span>
+                      <span className="stat-value">{you.visibleDemand}</span>
+                    </div>
+                  )}
+                {you.lostUnits > 0 && (
+                  <div>
+                    <span className="stat-label">Lost sales</span>
+                    <span className="stat-value">{you.lostUnits}</span>
+                  </div>
+                )}
               </div>
             )}
 

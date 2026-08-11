@@ -66,6 +66,7 @@ function createStage(
     capacityShortfall: 0,
     overtimeUnits: 0,
     expedited: false,
+    lostUnits: 0,
   }
 }
 
@@ -175,6 +176,17 @@ export function defaultConfig(
     allocationRule: partial?.allocationRule ?? 'proportional',
     teachingMode: partial?.teachingMode ?? false,
     turnTimerSeconds: partial?.turnTimerSeconds ?? 0,
+    visibility: partial?.visibility ?? 'local',
+    stockoutModel: partial?.stockoutModel ?? 'backorder',
+    lostSalesFraction:
+      partial?.lostSalesFraction === undefined
+        ? 0.5
+        : Math.min(1, Math.max(0, partial.lostSalesFraction)),
+    smoothingAlpha:
+      partial?.smoothingAlpha === undefined
+        ? 0.3
+        : Math.min(1, Math.max(0.01, partial.smoothingAlpha)),
+    batchSize: partial?.batchSize ?? 12,
   }
 }
 
@@ -242,6 +254,38 @@ function fulfillSingle(stage: StageState, demand: number): number {
   stage.inventory -= shipped
   stage.backorder = toFill - shipped
   stage.shipped = shipped
+  return shipped
+}
+
+/**
+ * Retailer fulfillment. With the lost-sales model, a fraction of the
+ * current week's unmet demand vanishes instead of becoming backorder.
+ * Prior backlog commitments are always honored (backordered).
+ */
+function fulfillRetailer(
+  stage: StageState,
+  demand: number,
+  lostSalesFraction: number | null,
+): number {
+  stage.lastDemand = demand
+  stage.demandHistory = [...stage.demandHistory, demand].slice(-20)
+  const toFill = stage.backorder + demand
+  const shipped = Math.min(stage.inventory, toFill)
+  stage.inventory -= shipped
+  stage.shipped = shipped
+
+  let unmet = toFill - shipped
+  if (lostSalesFraction != null && lostSalesFraction > 0 && unmet > 0) {
+    const backlogPortion = Math.min(stage.backorder, unmet)
+    const demandUnmet = unmet - backlogPortion
+    const lost = Math.min(
+      demandUnmet,
+      Math.round(demandUnmet * lostSalesFraction),
+    )
+    stage.lostUnits += lost
+    unmet -= lost
+  }
+  stage.backorder = unmet
   return shipped
 }
 
@@ -365,8 +409,14 @@ export function step(sim: SimState, input: StepInput = 0): SimState {
   }
   const customerDemand = sumDemandAtWeek(config.demands, sim.week)
 
+  const lostSalesFraction =
+    config.stockoutModel === 'lostSales' ? config.lostSalesFraction : null
   for (const id of rIds) {
-    fulfillSingle(stages[id]!, customerDemandByRetailer[id] ?? 0)
+    fulfillRetailer(
+      stages[id]!,
+      customerDemandByRetailer[id] ?? 0,
+      lostSalesFraction,
+    )
   }
 
   const wholesaler = stages.wholesaler!
@@ -429,6 +479,9 @@ export function step(sim: SimState, input: StepInput = 0): SimState {
   // 5. Place orders
   const totalLead = config.orderLeadTime + config.shippingLeadTime
   const singleOrder = orderMap.__single
+  // Information sharing: upstream NPCs order from actual customer demand.
+  const sharedDemand =
+    config.visibility !== 'local' ? customerDemand : null
 
   for (const id of stageIds) {
     const stage = stages[id]!
@@ -449,6 +502,9 @@ export function step(sim: SimState, input: StepInput = 0): SimState {
         totalLead,
         config.safetyBuffer,
         config.maWindow,
+        config.smoothingAlpha,
+        config.batchSize,
+        sharedDemand != null && !isRetailer(id) ? sharedDemand : undefined,
       )
     }
 
@@ -531,6 +587,7 @@ function stageView(
   humanRoles: StageId[],
   policy: PolicyKind,
   playerNames: Record<string, string>,
+  visibleDemand: number | null,
 ): StageView {
   return {
     role,
@@ -558,6 +615,8 @@ function stageView(
     overtimeUnits: stage.overtimeUnits,
     expedited: stage.expedited,
     playerName: playerNames[role] ?? null,
+    visibleDemand,
+    lostUnits: stage.lostUnits,
   }
 }
 
@@ -568,6 +627,8 @@ export function getView(sim: SimState): SimView {
   const byRetailer = Object.fromEntries(
     rIds.map((id) => [id, sim.config.demands[id]?.[sim.week] ?? 0]),
   )
+  // 'full' visibility: everyone sees the demand picture for the week ahead.
+  const fullVisibility = sim.config.visibility === 'full'
 
   return {
     week: sim.week,
@@ -586,6 +647,11 @@ export function getView(sim: SimState): SimView {
           sim.config.humanRoles,
           sim.config.policies[id] ?? 'baseStock',
           sim.config.playerNames,
+          fullVisibility
+            ? isRetailer(id)
+              ? (byRetailer[id] ?? 0)
+              : upcoming
+            : null,
         ),
       ]),
     ),
@@ -600,5 +666,6 @@ export function getView(sim: SimState): SimView {
     retailerCount: sim.config.retailerCount,
     teachingMode: sim.config.teachingMode,
     overtimeEnabled: sim.config.overtimeEnabled,
+    visibility: sim.config.visibility,
   }
 }

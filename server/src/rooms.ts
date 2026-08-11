@@ -6,6 +6,7 @@ import {
   demandFieldsChanged,
   getView,
   step,
+  sumDemandAtWeek,
   type SimConfig,
   type SimState,
   type SimView,
@@ -372,16 +373,25 @@ function fillMissingWithAuto(room: Room): void {
   if (!room.sim) return
   const totalLead =
     room.sim.config.orderLeadTime + room.sim.config.shippingLeadTime
+  // Information sharing: upstream NPC seats order from actual customer demand.
+  const sharedDemand =
+    room.sim.config.visibility !== 'local'
+      ? sumDemandAtWeek(room.sim.config.demands, room.sim.week)
+      : null
   for (const role of room.humanRoles) {
     if (room.pending.has(role)) continue
     const stage = room.sim.stages[role]
     if (!stage) continue
+    const isRetailer = role.startsWith('retailer-')
     const order = computeAutoOrder(
       stage,
       room.sim.config.policies[role] ?? 'baseStock',
       totalLead,
       room.sim.config.safetyBuffer,
       room.sim.config.maWindow,
+      room.sim.config.smoothingAlpha,
+      room.sim.config.batchSize,
+      sharedDemand != null && !isRetailer ? sharedDemand : undefined,
     )
     room.pending.set(role, { order, expedite: false })
     for (const p of room.players.values()) {

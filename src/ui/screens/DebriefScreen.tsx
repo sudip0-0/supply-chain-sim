@@ -42,6 +42,7 @@ import {
   costBucketColors,
   gridProps,
 } from '../chartTheme'
+import { handleTablistKeydown } from '../a11y'
 import { formatRatio, formatStat, stageColor } from '../labels'
 import { ReplayPlayer } from '../ReplayPlayer'
 
@@ -342,23 +343,39 @@ export function DebriefScreen({
         </div>
       </div>
 
-      <div className="debrief-tabs" role="tablist">
+      <div className="debrief-tabs" role="tablist" aria-label="Debrief sections">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
+            id={`tab-${t.id}`}
             aria-selected={tab === t.id}
+            aria-controls={`debrief-panel-${t.id}`}
             className={tab === t.id ? 'primary' : 'ghost'}
             data-testid={`debrief-tab-${t.id}`}
             onClick={() => setTab(t.id)}
+            onKeyDown={(e) =>
+              handleTablistKeydown(
+                e,
+                TABS.map((x) => x.id),
+                tab,
+                (id) => setTab(id as DebriefTab),
+              )
+            }
           >
             {t.label}
           </button>
         ))}
       </div>
 
-      <div className="debrief-panel" data-testid={`debrief-panel-${tab}`}>
+      <div
+        className="debrief-panel"
+        role="tabpanel"
+        id={`debrief-panel-${tab}`}
+        aria-labelledby={`tab-${tab}`}
+        data-testid={`debrief-panel-${tab}`}
+      >
         {tab === 'summary' && (
           <>
             {insights.length > 0 && (

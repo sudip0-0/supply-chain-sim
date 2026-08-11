@@ -1,11 +1,67 @@
-import { POLICIES, SCENARIO_PRESETS, type PolicyKind } from '../../engine'
+import { POLICIES, SCENARIO_PRESETS, createRetailerDemands, type PolicyKind } from '../../engine'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { POLICY_LABELS, type ScenarioForm } from '../labels'
 import { OnboardingTour } from '../OnboardingTour'
 import { resetOnboarding } from '../onboarding'
+import { handleTablistKeydown } from '../a11y'
 import { RunLibrary } from '../RunLibrary'
 import { type AppMode } from '../scenario'
 import { ScenarioFields } from '../setup/ScenarioFields'
+import { DemandSparkline } from '../DemandSparkline'
 import type { SavedRun } from '../../persistence'
+
+const MODE_CARDS: {
+  id: AppMode
+  label: string
+  blurb: string
+}[] = [
+  {
+    id: 'play',
+    label: 'Solo',
+    blurb: 'Play one role against NPCs and chase the benchmark grade.',
+  },
+  {
+    id: 'session',
+    label: 'Multiplayer',
+    blurb: 'Hot-seat: pass one device around the table, one seat per player.',
+  },
+  {
+    id: 'online',
+    label: 'Online',
+    blurb: 'Networked rooms with timers, chat, and a host console.',
+  },
+  {
+    id: 'compare',
+    label: 'Compare',
+    blurb: 'A/B policies on the same demand — single runs or Monte Carlo.',
+  },
+]
+
+function handleModeKeydown(
+  e: ReactKeyboardEvent,
+  ids: AppMode[],
+  current: AppMode,
+  onSelect: (id: AppMode) => void,
+): void {
+  handleTablistKeydown(e, ids, current, (id) => onSelect(id as AppMode))
+}
+
+function presetSparkline(
+  cfg: (typeof SCENARIO_PRESETS)[number]['config'],
+): number[] {
+  const demands = createRetailerDemands({
+    retailerCount: cfg.retailerCount ?? 1,
+    horizon: 20,
+    baseDemand: cfg.baseDemand ?? 4,
+    steppedDemand: cfg.steppedDemand ?? 8,
+    stepWeek: cfg.stepWeek ?? 5,
+    demandNoise: cfg.demandNoise ?? 0,
+    demandRho: cfg.demandRho ?? 0,
+    seed: cfg.seed ?? 42,
+    demandPattern: cfg.demandPattern ?? 'step',
+  })
+  return demands['retailer-1'] ?? []
+}
 
 interface SetupScreenProps {
   form: ScenarioForm
@@ -71,31 +127,36 @@ export function SetupScreen({
           <button
             key={preset.id}
             type="button"
-            className="ghost preset"
+            className="ghost preset-card"
             title={preset.description}
             onClick={() => applyPreset(preset.config)}
           >
-            {preset.label}
+            <strong>{preset.label}</strong>
+            <DemandSparkline series={presetSparkline(preset.config)} />
+            <span className="metrics-sub">{preset.description}</span>
           </button>
         ))}
       </div>
 
-      <div className="mode-tabs">
-        {(
-          [
-            ['play', 'Solo'],
-            ['session', 'Multiplayer'],
-            ['online', 'Online'],
-            ['compare', 'Compare'],
-          ] as const
-        ).map(([m, label]) => (
+      <div className="mode-cards" role="group" aria-label="Game mode">
+        {MODE_CARDS.map((card) => (
           <button
-            key={m}
+            key={card.id}
             type="button"
-            className={mode === m ? 'tab active' : 'tab'}
-            onClick={() => setMode(m)}
+            aria-pressed={mode === card.id}
+            className={`mode-card ${mode === card.id ? 'active' : ''}`}
+            onClick={() => setMode(card.id)}
+            onKeyDown={(e) =>
+              handleModeKeydown(
+                e,
+                MODE_CARDS.map((c) => c.id),
+                mode,
+                (id) => setMode(id),
+              )
+            }
           >
-            {label}
+            <strong>{card.label}</strong>
+            <span className="metrics-sub">{card.blurb}</span>
           </button>
         ))}
       </div>

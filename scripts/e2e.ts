@@ -39,6 +39,7 @@ async function soloSaveLibrary(page: Page) {
   await page.getByText(/Saved to library/i).waitFor()
 
   await page.getByRole('button', { name: 'End' }).click()
+  await page.getByRole('button', { name: 'End run' }).click()
   await page.getByRole('heading', { name: 'Library' }).waitFor()
   await page.getByRole('button', { name: 'Open' }).first().click()
   await page.getByRole('button', { name: 'Back' }).waitFor()

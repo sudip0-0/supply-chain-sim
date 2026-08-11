@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
+  buildWeeklySeries,
   POLICY_LABELS,
   stageLabel,
   type SimConfig,
@@ -59,6 +60,9 @@ function OrderStepper({
           }
         }}
       />
+      <span className="sr-only" aria-live="polite">
+        Order set to {current}
+      </span>
       <button
         type="button"
         className="ghost stepper-btn"
@@ -84,18 +88,21 @@ interface PlayScreenProps {
   showPassInterstitial: boolean
   orderInput: string
   expedite: boolean
+  canUndo: boolean
+  canRedo: boolean
   setOrderInput: (v: string) => void
   setExpedite: (v: boolean) => void
   setShowPassInterstitial: (v: boolean) => void
   onCommit: () => void
   onAdvanceSolo: () => void
+  onUndo: () => void
+  onRedo: () => void
   onAutoFinish: () => void
   onReset: () => void
   finishedPayload: Omit<SavedRun, 'id' | 'savedAt'> | null
   onSaveFinished: () => void
   onExportCsv: () => void
   onExportJson: () => void
-  savedMessage: string | null
 }
 
 export function PlayScreen({
@@ -110,25 +117,123 @@ export function PlayScreen({
   showPassInterstitial,
   orderInput,
   expedite,
+  canUndo,
+  canRedo,
   setOrderInput,
   setExpedite,
   setShowPassInterstitial,
   onCommit,
   onAdvanceSolo,
+  onUndo,
+  onRedo,
   onAutoFinish,
   onReset,
   finishedPayload,
   onSaveFinished,
   onExportCsv,
   onExportJson,
-  savedMessage,
 }: PlayScreenProps) {
   const you = view.stages[currentRole]
+  const [confirmEnd, setConfirmEnd] = useState(false)
+
+  // Live chain cost (cumulative) from the elapsed weeks.
+  const chainCostSoFar = useMemo(() => {
+    const weekly = buildWeeklySeries(view.history)
+    return weekly.length > 0
+      ? weekly[weekly.length - 1]!.cumulativeChainCost
+      : 0
+  }, [view.history])
+
+  // Keyboard shortcuts: ↑/↓ order, E expedite, U undo, R redo, Enter advance,
+  // Esc closes dialogs. Ignored while typing in a field or focused on a button.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, select, textarea, button')) return
+      if (view.done) return
+      const advance = () => (multi ? onCommit() : onAdvanceSolo())
+      switch (e.key) {
+        case 'ArrowUp':
+          e.preventDefault()
+          setOrderInput(String(Math.max(0, (Number(orderInput) || 0) + 1)))
+          break
+        case 'ArrowDown':
+          e.preventDefault()
+          setOrderInput(String(Math.max(0, (Number(orderInput) || 0) - 1)))
+          break
+        case 'e':
+        case 'E':
+          setExpedite(!expedite)
+          break
+        case 'Enter':
+          e.preventDefault()
+          advance()
+          break
+        case 'u':
+        case 'U':
+          if (!multi) onUndo()
+          break
+        case 'r':
+        case 'R':
+          if (!multi) onRedo()
+          break
+        case 'Escape':
+          setConfirmEnd(false)
+          setShowPassInterstitial(false)
+          break
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [
+    multi,
+    orderInput,
+    expedite,
+    setOrderInput,
+    setExpedite,
+    setShowPassInterstitial,
+    onCommit,
+    onAdvanceSolo,
+    onUndo,
+    onRedo,
+    view.done,
+  ])
 
   return (
     <div className="game">
+      {confirmEnd && (
+        <div className="pass-interstitial tour-overlay" role="dialog" aria-modal="true">
+          <div className="tour-card">
+            <h2>End this run?</h2>
+            <p className="metrics-sub">
+              The run is not finished — ending now discards the remaining
+              weeks and shows the debrief for what was played.
+            </p>
+            <div className="setup-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setConfirmEnd(false)
+                  onReset()
+                }}
+              >
+                End run
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setConfirmEnd(false)}
+              >
+                Keep playing
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showPassInterstitial && multi && !view.done && (
-        <div className="pass-interstitial tour-overlay" role="dialog">
+        <div className="pass-interstitial tour-overlay" role="dialog" aria-modal="true">
           <div className="tour-card">
             <h2>Pass to {displayName}</h2>
             <p className="role-line">{stageLabel(currentRole)}</p>
@@ -176,7 +281,7 @@ export function PlayScreen({
             {view.overtimeEnabled && ' · overtime on'}
           </p>
         </div>
-        <button type="button" className="ghost" onClick={onReset}>
+        <button type="button" className="ghost" onClick={() => setConfirmEnd(true)}>
           End
         </button>
       </header>
@@ -218,6 +323,14 @@ export function PlayScreen({
                     <span className="stat-value">{you.lostUnits}</span>
                   </div>
                 )}
+                {view.history.length > 0 && (
+                  <div>
+                    <span className="stat-label">Chain cost so far</span>
+                    <span className="stat-value">
+                      {chainCostSoFar.toFixed(0)}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 
@@ -256,16 +369,45 @@ export function PlayScreen({
                   : 'Next week'}
               </button>
               {!multi && (
-                <button
-                  type="button"
-                  className="ghost"
-                  disabled={view.done}
-                  onClick={onAutoFinish}
-                >
-                  Finish with this order
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="ghost"
+                    title="Undo last week (U)"
+                    aria-label="Undo last week"
+                    disabled={!canUndo || view.done}
+                    onClick={onUndo}
+                  >
+                    ↶
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    title="Redo week (R)"
+                    aria-label="Redo week"
+                    disabled={!canRedo || view.done}
+                    onClick={onRedo}
+                  >
+                    ↷
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={view.done}
+                    onClick={onAutoFinish}
+                  >
+                    Finish with this order
+                  </button>
+                </>
               )}
             </div>
+
+            {!multi && (
+              <p className="metrics-sub">
+                Shortcuts: ↑/↓ order · E expedite · Enter advance · U/R
+                undo/redo
+              </p>
+            )}
 
             <div className="auto-orders">
               <h3>Orders placed last step</h3>
@@ -298,7 +440,6 @@ export function PlayScreen({
                 onSave={onSaveFinished}
                 onExportCsv={onExportCsv}
                 onExportJson={onExportJson}
-                savedMessage={savedMessage}
               />
               <Suspense fallback={<p className="metrics-sub">Loading debrief…</p>}>
                 <DebriefScreen

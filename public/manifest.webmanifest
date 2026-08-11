@@ -1,0 +1,17 @@
+{
+  "name": "Supply Chain Sim",
+  "short_name": "Chain Sim",
+  "description": "The beer game in your browser — solo, hot-seat, online rooms, teaching mode.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#12161a",
+  "theme_color": "#0f6e56",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

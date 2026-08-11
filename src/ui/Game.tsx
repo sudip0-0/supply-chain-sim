@@ -28,6 +28,7 @@ import { SetupScreen } from './screens/SetupScreen'
 import type { ScenarioForm } from './labels'
 import { shouldShowOnboarding } from './onboarding'
 import { SaveExportBar } from './RunLibrary'
+import { useToast } from './useToast'
 import {
   DEFAULT_FORM,
   scenarioFromForm,
@@ -123,13 +124,18 @@ export function Game() {
   const [reviewedRun, setReviewedRun] = useState<SavedRun | null>(null)
   const [tourOpen, setTourOpen] = useState(false)
   const [libraryRefreshKey, setLibraryRefreshKey] = useState(0)
-  const [savedMessage, setSavedMessage] = useState<string | null>(null)
   const [mcProgress, setMcProgress] = useState<{
     done: number
     total: number
   } | null>(null)
   const mcRunIdRef = useRef(0)
   const mcSignalRef = useRef({ aborted: false })
+  // Undo/redo stacks for solo play (states before/after the current one).
+  const pastRef = useRef<SimState[]>([])
+  const futureRef = useRef<SimState[]>([])
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+  const toast = useToast()
 
   useEffect(() => {
     if (shouldShowOnboarding()) setTourOpen(true)
@@ -141,10 +147,50 @@ export function Game() {
     [view],
   )
 
+  const syncUndoState = () => {
+    setCanUndo(pastRef.current.length > 0)
+    setCanRedo(futureRef.current.length > 0)
+  }
+
+  const recordPast = (current: SimState) => {
+    pastRef.current.push(current)
+    futureRef.current = []
+    syncUndoState()
+  }
+
+  const undo = () => {
+    if (pastRef.current.length === 0 || !sim) return
+    futureRef.current.push(sim)
+    const prev = pastRef.current.pop()!
+    setSim(prev)
+    syncUndoState()
+    setExpedite(false)
+    const role = getView(prev).humanRoles[0]
+    if (role) {
+      setOrderInput(String(prev.stages[role]?.lastDemand ?? form.baseDemand))
+    }
+  }
+
+  const redo = () => {
+    if (futureRef.current.length === 0 || !sim) return
+    pastRef.current.push(sim)
+    const next = futureRef.current.pop()!
+    setSim(next)
+    syncUndoState()
+    setExpedite(false)
+    const role = getView(next).humanRoles[0]
+    if (role) {
+      setOrderInput(String(next.stages[role]?.lastDemand ?? form.baseDemand))
+    }
+  }
+
   const clearActiveRun = () => {
     mcRunIdRef.current += 1
     mcSignalRef.current.aborted = true
     setMcProgress(null)
+    pastRef.current = []
+    futureRef.current = []
+    syncUndoState()
     setSim(null)
     setCompareRuns(null)
     setMonteCarlo(null)
@@ -154,7 +200,6 @@ export function Game() {
     setPendingExpedite({})
     setShowOnline(false)
     setReviewedRun(null)
-    setSavedMessage(null)
     setOrderInput(String(form.baseDemand))
     setExpedite(false)
   }
@@ -165,13 +210,15 @@ export function Game() {
     const scenario = scenarioFromForm(form, startMode)
     if (startMode === 'session' && scenario.humanRoles.length === 0) return
     const next = createSim(scenario)
+    pastRef.current = []
+    futureRef.current = []
+    syncUndoState()
     setGameKind(startMode)
     setSim(next)
     setCompareRuns(null)
     setMonteCarlo(null)
     setReviewedRun(null)
     setShowOnline(false)
-    setSavedMessage(null)
     setHotSeatIndex(0)
     setPendingOrders({})
     setPendingExpedite({})
@@ -195,7 +242,6 @@ export function Game() {
       setMonteCarlo(null)
       setReviewedRun(null)
       setShowOnline(false)
-      setSavedMessage(null)
       setMcProgress({ done: 0, total: runs })
       void monteCarloCompareAsync(scenario, policyA, policyB, runs, {
         signal,
@@ -217,7 +263,6 @@ export function Game() {
     setSim(null)
     setReviewedRun(null)
     setShowOnline(false)
-    setSavedMessage(null)
   }
 
   const openLibraryRun = (run: SavedRun) => {
@@ -256,13 +301,13 @@ export function Game() {
     const payload = buildFinishedSavedRun()
     if (!payload) return
     const saved = saveRun(payload)
-    setSavedMessage(saved ? 'Saved to library' : 'Save failed')
+    toast.push(saved ? 'Saved to library' : 'Save failed', saved ? 'success' : 'error')
     if (saved) setLibraryRefreshKey((k) => k + 1)
   }
 
   const handleSaveCompare = (run: RunSummary, label: string) => {
     const saved = saveRun(buildCompareSavedRun(run, label))
-    setSavedMessage(saved ? 'Saved to library' : 'Save failed')
+    toast.push(saved ? 'Saved to library' : 'Save failed', saved ? 'success' : 'error')
     if (saved) setLibraryRefreshKey((k) => k + 1)
   }
 
@@ -379,7 +424,6 @@ export function Game() {
           onSave={() => handleSaveCompare(rep, label)}
           onExportCsv={() => exportRunCsv(asExportableRun(exportRun))}
           onExportJson={() => exportRunJson(asExportableRun(exportRun))}
-          savedMessage={savedMessage}
         />
       </Suspense>
     )
@@ -400,7 +444,6 @@ export function Game() {
           onSave={() => handleSaveCompare(a, label)}
           onExportCsv={() => exportRunCsv(asExportableRun(exportRun))}
           onExportJson={() => exportRunJson(asExportableRun(exportRun))}
-          savedMessage={savedMessage}
         />
       </Suspense>
     )
@@ -435,6 +478,7 @@ export function Game() {
     }
 
     const next = step(sim, { orders: nextOrders, expedite: nextExp })
+    recordPast(sim)
     setSim(next)
     setPendingOrders({})
     setPendingExpedite({})
@@ -455,6 +499,7 @@ export function Game() {
       order: Number.isFinite(order) ? order : 0,
       expedite: { [currentRole]: expedite },
     })
+    recordPast(sim)
     setSim(next)
     const nextView = getView(next)
     const role = nextView.humanRoles[0]
@@ -467,6 +512,7 @@ export function Game() {
   const autoFinish = () => {
     if (view.done || humans.length !== 1) return
     const order = Number(orderInput)
+    recordPast(sim)
     setSim(
       runToEnd(sim, {
         order: Number.isFinite(order) ? order : 0,
@@ -490,11 +536,15 @@ export function Game() {
       showPassInterstitial={showPassInterstitial}
       orderInput={orderInput}
       expedite={expedite}
+      canUndo={canUndo && !multi}
+      canRedo={canRedo && !multi}
       setOrderInput={setOrderInput}
       setExpedite={setExpedite}
       setShowPassInterstitial={setShowPassInterstitial}
       onCommit={commitCurrentSeat}
       onAdvanceSolo={advanceSolo}
+      onUndo={undo}
+      onRedo={redo}
       onAutoFinish={autoFinish}
       onReset={reset}
       finishedPayload={finishedPayload}
@@ -505,7 +555,6 @@ export function Game() {
       onExportJson={() =>
         finishedPayload && exportRunJson(asExportableRun(finishedPayload))
       }
-      savedMessage={savedMessage}
     />
   )
 }

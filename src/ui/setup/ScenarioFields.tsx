@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   activeStages,
   ALLOCATION_RULES,
@@ -20,6 +20,8 @@ import {
   VISIBILITY_LABELS,
   type ScenarioForm,
 } from '../labels'
+import { DemandSparkline } from '../DemandSparkline'
+import { stageColor } from '../labels'
 import { demandsFromForm, type AppMode } from '../scenario'
 
 function Accordion({
@@ -49,37 +51,6 @@ function Accordion({
   )
 }
 
-function DemandSparkline({ series }: { series: number[] }) {
-  if (series.length === 0) return null
-  const max = Math.max(1, ...series)
-  const w = 220
-  const h = 48
-  const pts = series
-    .map((v, i) => {
-      const x = (i / Math.max(1, series.length - 1)) * w
-      const y = h - (v / max) * (h - 4) - 2
-      return `${x},${y}`
-    })
-    .join(' ')
-  return (
-    <svg
-      className="demand-sparkline"
-      viewBox={`0 0 ${w} ${h}`}
-      width={w}
-      height={h}
-      role="img"
-      aria-label="Demand preview"
-    >
-      <polyline
-        fill="none"
-        stroke="var(--accent)"
-        strokeWidth="2"
-        points={pts}
-      />
-    </svg>
-  )
-}
-
 function CustomDemandEditor({
   form,
   setForm,
@@ -104,6 +75,30 @@ function CustomDemandEditor({
     })
   }
 
+  const maxValue = Math.max(1, ...series, form.steppedDemand * 2)
+  const w = 300
+  const h = 90
+  const xForWeek = (week: number) => (week / Math.max(1, form.horizon - 1)) * w
+  const yForValue = (value: number) =>
+    h - (Math.max(0, value) / maxValue) * (h - 10) - 5
+
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const draggingRef = useRef(false)
+
+  // Drag-to-shape: pointer events on the SVG map x→week, y→value.
+  const applyPointer = (clientX: number, clientY: number) => {
+    const svg = svgRef.current
+    if (!svg) return
+    const rect = svg.getBoundingClientRect()
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+    const week = Math.min(
+      form.horizon - 1,
+      Math.max(0, Math.round(x * (form.horizon - 1))),
+    )
+    setWeek(week, Math.round((1 - y) * maxValue))
+  }
+
   return (
     <div className="custom-demand-editor">
       {ids.length > 1 && (
@@ -120,7 +115,57 @@ function CustomDemandEditor({
           ))}
         </div>
       )}
-      <DemandSparkline series={series.slice(0, form.horizon)} />
+      <p className="metrics-sub">
+        Drag on the chart to shape demand; fine-tune in the grid below.
+      </p>
+      <svg
+        ref={svgRef}
+        className="demand-editor-svg"
+        viewBox={`0 0 ${w} ${h}`}
+        width="100%"
+        style={{ maxWidth: w, touchAction: 'none' }}
+        role="img"
+        aria-label="Drag to edit weekly demand"
+        onPointerDown={(e) => {
+          draggingRef.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+          applyPointer(e.clientX, e.clientY)
+        }}
+        onPointerMove={(e) => {
+          if (draggingRef.current) applyPointer(e.clientX, e.clientY)
+        }}
+        onPointerUp={() => {
+          draggingRef.current = false
+        }}
+        onPointerCancel={() => {
+          draggingRef.current = false
+        }}
+      >
+        <rect
+          x={0}
+          y={0}
+          width={w}
+          height={h}
+          fill="transparent"
+          style={{ cursor: 'crosshair' }}
+        />
+        <polyline
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="2.5"
+          points={series.map((v, week) => `${xForWeek(week)},${yForValue(v)}`).join(' ')}
+        />
+        {series.map((v, week) => (
+          <circle
+            key={week}
+            cx={xForWeek(week)}
+            cy={yForValue(v)}
+            r={week === 0 || week === form.horizon - 1 ? 0 : 3.5}
+            fill="var(--accent)"
+            style={{ cursor: 'grab' }}
+          />
+        ))}
+      </svg>
       <div className="custom-demand-grid">
         {Array.from({ length: form.horizon }, (_, week) => (
           <label key={week} className="field compact">
@@ -179,12 +224,6 @@ export function ScenarioFields({
 
   const playableRoles = activeStages(form.retailerCount)
   const totalLead = form.orderLeadTime + form.shippingLeadTime
-
-  const preview = useMemo(() => {
-    const demands = demandsFromForm(form)
-    const id = retailerIds(form.retailerCount)[0] ?? 'retailer-1'
-    return demands[id] ?? []
-  }, [form])
 
   const toggleHuman = (role: StageId) => {
     if (readOnly) return
@@ -483,8 +522,23 @@ export function ScenarioFields({
           !readOnly && <CustomDemandEditor form={form} setForm={setForm} />
         ) : (
           <div className="demand-preview">
-            <span className="metrics-sub">Preview (retailer 1)</span>
-            <DemandSparkline series={preview} />
+            <span className="metrics-sub">Preview (per retailer)</span>
+            <div className="demand-preview-row">
+              {retailerIds(form.retailerCount).map((id) => {
+                const series = demandsFromForm(form)[id] ?? []
+                return (
+                  <div key={id} className="demand-preview-item">
+                    <span
+                      className="metrics-sub"
+                      style={{ color: stageColor(id) }}
+                    >
+                      {stageLabel(id)}
+                    </span>
+                    <DemandSparkline series={series} stroke={stageColor(id)} />
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
       </Accordion>

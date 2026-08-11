@@ -1,5 +1,6 @@
 import {
   useId,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
@@ -7,6 +8,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react'
+import { useFocusTrap } from '../a11y'
 export function Button({
   variant = 'ghost',
   className = '',
@@ -88,10 +90,12 @@ export function Modal({
   children: ReactNode
   onClose: () => void
 }) {
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(cardRef, open, onClose)
   if (!open) return null
   return (
     <div className="ui-modal-overlay tour-overlay" role="dialog" aria-modal>
-      <div className="ui-modal tour-card">
+      <div className="ui-modal tour-card" ref={cardRef}>
         <header className="ui-modal-header">
           <h2>{title}</h2>
           <button type="button" className="ghost" onClick={onClose}>

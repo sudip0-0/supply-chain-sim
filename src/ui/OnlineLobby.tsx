@@ -19,6 +19,7 @@ import { FlowDiagram } from './FlowDiagram'
 import { HostConsole } from './HostConsole'
 import type { ScenarioForm } from './labels'
 import { SaveExportBar } from './RunLibrary'
+import { useToast } from './useToast'
 import type { scenarioFromForm } from './scenario'
 
 const DebriefScreen = lazy(() =>
@@ -127,8 +128,8 @@ export function OnlinePanel({
   const [joinCode, setJoinCode] = useState('')
   const [orderInput, setOrderInput] = useState('4')
   const [expedite, setExpedite] = useState(false)
-  const [savedMsg, setSavedMsg] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const toast = useToast()
 
   const state = room.state
   const view = state?.view
@@ -173,7 +174,7 @@ export function OnlinePanel({
       history: view.history,
       metrics: view.metrics,
     })
-    setSavedMsg(saved ? 'Saved' : 'Save failed')
+    toast.push(saved ? 'Saved to library' : 'Save failed', saved ? 'success' : 'error')
   }
 
   const toSaved = (): SavedRun | null => {
@@ -200,6 +201,7 @@ export function OnlinePanel({
   const copyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
+      toast.push('Copied to clipboard', 'success')
     } catch {
       const ta = document.createElement('textarea')
       ta.value = text
@@ -207,6 +209,7 @@ export function OnlinePanel({
       ta.select()
       document.execCommand('copy')
       ta.remove()
+      toast.push('Copied to clipboard', 'success')
     }
   }
 
@@ -499,7 +502,6 @@ export function OnlinePanel({
               const r = toSaved()
               if (r) exportRunJson(r)
             }}
-            savedMessage={savedMsg}
           />
           <Suspense fallback={<p className="metrics-sub">Loading debrief…</p>}>
             <DebriefScreen

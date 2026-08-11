@@ -8,6 +8,7 @@
 - ✅ **Sprint 1 (foundation)**: room GC + per-socket cap, compact/full broadcast split with `historyVersion`, async cancellable Monte Carlo, memoized hot paths, vendor chunking (main bundle 274→56 KB), README + CI, lint fully clean
 - ✅ **Sprint 2 (teaching value)**: 3 new policies (SES, min-max s,S, Holt), information-sharing visibility modes, lost-sales model, narrative insight engine, animated run replay tab
 - ✅ **Sprint 3 (multiplayer)**: mid-game spectator mode, in-room chat + system messages, auto-rejoin on reconnect/remount with role restore, shareable `#join=` links with seat links, room-leave wiring, `npm run smoke:features` regression script
+- ✅ **Sprint 4 (UX)**: 4-card mode picker, preset cards with demand sparklines, per-retailer demand preview, drag-to-shape custom demand editor, confirm-End dialog, solo undo/redo, keyboard shortcuts (↑↓/E/Enter/U/R/Esc), live chain-cost meter, backorder + pipeline charts, legend toggling, FlowDiagram node popovers + expedite/overtime badges + player pulse, focus traps + Esc + tablist arrows + aria-live stepper, toast system, PWA (manifest + service worker)
 
 ## Current architecture at a glance
 

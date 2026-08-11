@@ -6,6 +6,7 @@ import {
   listRuns,
   type SavedRun,
 } from '../persistence'
+import { useToast } from './useToast'
 
 interface RunLibraryProps {
   onOpen: (run: SavedRun) => void
@@ -14,6 +15,7 @@ interface RunLibraryProps {
 
 export function RunLibrary({ onOpen, refreshKey = 0 }: RunLibraryProps) {
   const [tick, setTick] = useState(0)
+  const toast = useToast()
   // listRuns() parses localStorage — only re-read when something changed.
   // (refreshKey/tick are intentional cache-invalidation keys, not data.)
   const runs = useMemo(() => {
@@ -67,7 +69,9 @@ export function RunLibrary({ onOpen, refreshKey = 0 }: RunLibraryProps) {
                 type="button"
                 className="ghost"
                 onClick={() => {
-                  deleteRun(run.id)
+                  if (deleteRun(run.id)) {
+                    toast.push('Run deleted', 'info')
+                  }
                   setTick((t) => t + 1)
                 }}
               >
@@ -86,7 +90,6 @@ interface SaveExportBarProps {
   onSave: () => void
   onExportCsv: () => void
   onExportJson: () => void
-  savedMessage?: string | null
 }
 
 export function SaveExportBar({
@@ -94,7 +97,6 @@ export function SaveExportBar({
   onSave,
   onExportCsv,
   onExportJson,
-  savedMessage,
 }: SaveExportBarProps) {
   return (
     <div className="save-export-bar">
@@ -107,7 +109,6 @@ export function SaveExportBar({
       <button type="button" className="ghost" onClick={onExportJson}>
         Export JSON
       </button>
-      {savedMessage && <span className="metrics-sub">{savedMessage}</span>}
     </div>
   )
 }

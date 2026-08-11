@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useFocusTrap } from './a11y'
 import { markOnboardingDone } from './onboarding'
 
 const STEPS = [
@@ -31,16 +32,18 @@ interface OnboardingTourProps {
 
 export function OnboardingTour({ open, onClose }: OnboardingTourProps) {
   const [step, setStep] = useState(0)
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  useFocusTrap(cardRef, open, onClose)
   if (!open) return null
   const current = STEPS[step]!
 
   return (
-    <div className="tour-overlay" role="dialog" aria-modal="true">
-      <div className="tour-card">
+    <div className="tour-overlay" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+      <div className="tour-card" ref={cardRef}>
         <p className="metrics-sub">
           Step {step + 1} / {STEPS.length}
         </p>
-        <h2>{current.title}</h2>
+        <h2 id="tour-title">{current.title}</h2>
         <p>{current.body}</p>
         <div className="setup-actions">
           {step < STEPS.length - 1 ? (

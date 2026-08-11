@@ -9,7 +9,6 @@ interface CompareScreenProps {
   onSave: () => void
   onExportCsv: () => void
   onExportJson: () => void
-  savedMessage: string | null
   subtitle: string
   title: string
 }
@@ -21,7 +20,6 @@ export function CompareScreen({
   onSave,
   onExportCsv,
   onExportJson,
-  savedMessage,
   subtitle,
   title,
 }: CompareScreenProps) {
@@ -43,7 +41,6 @@ export function CompareScreen({
         onSave={onSave}
         onExportCsv={onExportCsv}
         onExportJson={onExportJson}
-        savedMessage={savedMessage}
       />
     </div>
   )

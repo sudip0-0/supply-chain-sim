@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   CartesianGrid,
   Legend,
@@ -29,7 +29,33 @@ interface ChartsProps {
 }
 
 export function Charts({ history, metrics }: ChartsProps) {
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   const stageIds = useMemo(() => stageIdsFromHistory(history), [history])
+
+  const toggleSeries = (dataKey: unknown) => {
+    if (dataKey == null) return
+    const key = String(dataKey)
+    setHidden((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const onLegendClick = (e: { dataKey?: unknown }) =>
+    toggleSeries(e.dataKey)
+
+  const visible = (id: string) => !hidden.has(id)
+
+  const lineProps = (id: string) => ({
+    type: 'monotone' as const,
+    dataKey: id,
+    name: stageLabel(id),
+    stroke: stageColor(id),
+    strokeWidth: 2,
+    dot: false,
+  })
 
   const inventoryData = useMemo(
     () =>
@@ -58,6 +84,33 @@ export function Charts({ history, metrics }: ChartsProps) {
     [history, stageIds],
   )
 
+  const backorderData = useMemo(
+    () =>
+      history.map((h) => {
+        const row: Record<string, number> = { week: h.week }
+        for (const id of stageIds) {
+          row[id] = h.stages[id]?.backorder ?? 0
+        }
+        return row
+      }),
+    [history, stageIds],
+  )
+
+  const pipelineData = useMemo(
+    () =>
+      history.map((h) => {
+        const row: Record<string, number> = { week: h.week }
+        for (const id of stageIds) {
+          const s = h.stages[id]
+          row[id] =
+            (s?.incomingShipments?.reduce((a, b) => a + b.qty, 0) ?? 0) +
+            (s?.ordersInTransit?.reduce((a, b) => a + b.qty, 0) ?? 0)
+        }
+        return row
+      }),
+    [history, stageIds],
+  )
+
   if (history.length === 0) {
     return (
       <p className="charts-empty">
@@ -76,17 +129,42 @@ export function Charts({ history, metrics }: ChartsProps) {
             <XAxis dataKey="week" tick={{ fontSize: 12 }} />
             <YAxis tick={{ fontSize: 12 }} />
             <Tooltip />
-            <Legend />
-            {stageIds.map((id) => (
-              <Line
-                key={id}
-                type="monotone"
-                dataKey={id}
-                name={stageLabel(id)}
-                stroke={stageColor(id)}
-                strokeWidth={2}
-                dot={false}
-              />
+            <Legend onClick={onLegendClick} />
+            {stageIds.filter(visible).map((id) => (
+              <Line key={id} {...lineProps(id)} />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+        <p className="metrics-sub">Click a stage in the legend to hide it.</p>
+      </section>
+
+      <section className="chart-block">
+        <h2>Backorders</h2>
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={backorderData}>
+            <CartesianGrid stroke="rgba(20,24,28,0.08)" />
+            <XAxis dataKey="week" tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 12 }} />
+            <Tooltip />
+            <Legend onClick={onLegendClick} />
+            {stageIds.filter(visible).map((id) => (
+              <Line key={id} {...lineProps(id)} />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </section>
+
+      <section className="chart-block">
+        <h2>Pipeline (in transit + on order)</h2>
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={pipelineData}>
+            <CartesianGrid stroke="rgba(20,24,28,0.08)" />
+            <XAxis dataKey="week" tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 12 }} />
+            <Tooltip />
+            <Legend onClick={onLegendClick} />
+            {stageIds.filter(visible).map((id) => (
+              <Line key={id} {...lineProps(id)} />
             ))}
           </LineChart>
         </ResponsiveContainer>
@@ -100,7 +178,7 @@ export function Charts({ history, metrics }: ChartsProps) {
             <XAxis dataKey="week" tick={{ fontSize: 12 }} />
             <YAxis tick={{ fontSize: 12 }} />
             <Tooltip />
-            <Legend />
+            <Legend onClick={onLegendClick} />
             <Line
               type="monotone"
               dataKey="customer"
@@ -110,16 +188,8 @@ export function Charts({ history, metrics }: ChartsProps) {
               strokeDasharray="4 4"
               dot={false}
             />
-            {stageIds.map((id) => (
-              <Line
-                key={id}
-                type="monotone"
-                dataKey={id}
-                name={stageLabel(id)}
-                stroke={stageColor(id)}
-                strokeWidth={2}
-                dot={false}
-              />
+            {stageIds.filter(visible).map((id) => (
+              <Line key={id} {...lineProps(id)} />
             ))}
           </LineChart>
         </ResponsiveContainer>

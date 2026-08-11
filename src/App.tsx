@@ -1,6 +1,7 @@
 import { Game } from './ui/Game'
 import { ThemeProvider } from './ui/theme'
 import { useTheme } from './ui/useTheme'
+import { ToastProvider } from './ui/toast'
 import './ui/theme.css'
 import './App.css'
 
@@ -33,7 +34,9 @@ function AppShell() {
 function App() {
   return (
     <ThemeProvider>
-      <AppShell />
+      <ToastProvider>
+        <AppShell />
+      </ToastProvider>
     </ThemeProvider>
   )
 }
